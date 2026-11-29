@@ -1,4 +1,5 @@
 #include "malmoi_bridge.h"
+#include "malmoi_refine.h"
 
 #include "malmoi.h"
 #include "game.h"
@@ -132,6 +133,134 @@ static void run_bridge(const Malmoi *engine) {
     printf("\n");
 }
 
+/* 반복 표현 다듬기: 단락에서 반복된 단어를 골라 비슷한 단어로 바꿔요. */
+static void run_refine(const Malmoi *engine) {
+    static char text[MALMOI_REFINE_TEXT_MAX + 2];
+    static char revised[MALMOI_REFINE_TEXT_MAX * 2];
+    MalmoiRepeat repeats[RESULT_LIMIT];
+    MalmoiRefineOptions options;
+    char choice[256];
+    size_t count = 0, i;
+    int status;
+
+    puts("다듬을 단락을 한 줄로 입력하세요. (빈 줄: 돌아가기)");
+    if (!read_line("> ", text, sizeof(text)) || !text[0]) return;
+    malmoi_refine_default_options(&options);
+    options.suggestions = 0;   /* 추천은 뜻을 고른 뒤에 찾아요 */
+
+    while (1) {
+        unsigned char which[MALMOI_REFINE_MAX_SPANS];
+        MalmoiMeaning meanings[12];
+        size_t meaning_count = 0;
+        int64_t sense_id = -1;
+        MalmoiRepeat *repeat;
+        const char *replacement;
+        char *end;
+        unsigned long pick;
+
+        status = malmoi_refine_find(engine, text, &options, repeats, RESULT_LIMIT, &count);
+        if (status != MALMOI_OK) {
+            fprintf(stderr, "반복 표현 찾기 오류: %s\n", malmoi_error_string(status));
+            return;
+        }
+        if (!count) {
+            puts("\n반복되는 단어가 없습니다.");
+            break;
+        }
+        puts("\n반복되는 단어:");
+        for (i = 0; i < count; ++i) {
+            size_t j;
+            printf("%lu. %s (%lu번)", (unsigned long)(i + 1), repeats[i].word,
+                   (unsigned long)repeats[i].count);
+            for (j = 0; j < repeats[i].suggestion_count; ++j)
+                printf("%s%s", j ? ", " : "  -> 추천: ", repeats[i].suggestions[j]);
+            printf("\n");
+        }
+
+        /* 1) 단어 고르기 */
+        if (!read_line("다듬을 단어 번호 (빈 줄: 끝내기): ", choice, sizeof(choice)) || !choice[0]) break;
+        pick = strtoul(choice, &end, 10);
+        if (*end || pick < 1 || pick > count) {
+            puts("목록에 있는 번호를 입력하세요.");
+            continue;
+        }
+        repeat = &repeats[pick - 1];
+
+        /* 2) 어떤 뜻으로 썼는지 고르기 (뜻이 하나면 바로 그 뜻) */
+        if (malmoi_refine_meanings(engine, repeat->word, meanings, 12, &meaning_count) == MALMOI_OK &&
+            meaning_count) {
+            if (meaning_count == 1) {
+                sense_id = meanings[0].sense_id;
+            } else {
+                printf("'%s'의 뜻:\n", repeat->word);
+                for (i = 0; i < meaning_count; ++i)
+                    printf("  %lu) %s\n", (unsigned long)(i + 1), meanings[i].definition);
+                if (!read_line("어떤 뜻으로 썼나요? (번호, 빈 줄: 뜻 상관없이): ", choice, sizeof(choice)))
+                    break;
+                pick = strtoul(choice, &end, 10);
+                if (choice[0] && !*end && pick >= 1 && pick <= meaning_count)
+                    sense_id = meanings[pick - 1].sense_id;
+            }
+        }
+        status = malmoi_refine_suggest(engine, repeat, sense_id, 5);
+        if (status != MALMOI_OK || !repeat->suggestion_count)
+            puts("추천 단어를 찾지 못했습니다. 바꿀 단어를 직접 입력하세요.");
+
+        /* 3) 바꿀 단어 고르기 */
+        for (i = 0; i < repeat->suggestion_count; ++i)
+            printf("  %lu) %s (%.3f)\n", (unsigned long)(i + 1), repeat->suggestions[i],
+                   (double)repeat->scores[i]);
+        if (!read_line("바꿀 단어 번호 또는 직접 입력 (빈 줄: 취소): ", choice, sizeof(choice)) || !choice[0])
+            continue;
+        pick = strtoul(choice, &end, 10);
+        if (!*end && pick >= 1 && pick <= repeat->suggestion_count)
+            replacement = repeat->suggestions[pick - 1];
+        else
+            replacement = choice;
+        if (strlen(replacement) >= MALMOI_REFINE_WORD_MAX) {
+            puts("단어가 너무 깁니다.");
+            continue;
+        }
+
+        /* 4) 바꿀 위치 고르기 */
+        for (i = 0; i < repeat->span_count; ++i) {
+            const MalmoiSpan *span = &repeat->spans[i];
+            printf("  %lu) %.*s\n", (unsigned long)(i + 1),
+                   (int)(span->length + span->tail), text + span->start);
+        }
+        {
+            char where[256];
+            char word[MALMOI_REFINE_WORD_MAX];
+            memcpy(word, replacement, strlen(replacement) + 1);   /* choice를 다시 쓰기 전에 복사 */
+            if (!read_line("바꿀 위치 (예: 2,3 / a: 전부 / 빈 줄: 첫 번째만 남기고 전부): ",
+                           where, sizeof(where)))
+                break;
+            memset(which, 0, sizeof(which));
+            if (!where[0]) {
+                for (i = 1; i < repeat->span_count; ++i) which[i] = 1;
+            } else if (!strcmp(where, "a")) {
+                for (i = 0; i < repeat->span_count; ++i) which[i] = 1;
+            } else {
+                char *p = where;
+                while (*p) {
+                    unsigned long n = strtoul(p, &end, 10);
+                    if (end == p) { ++p; continue; }
+                    if (n >= 1 && n <= repeat->span_count) which[n - 1] = 1;
+                    p = end;
+                }
+            }
+            status = malmoi_refine_apply(text, repeat, which, word, revised, sizeof(revised));
+        }
+        if (status != MALMOI_OK || strlen(revised) > MALMOI_REFINE_TEXT_MAX) {
+            fprintf(stderr, "바꾸기 실패: %s\n", malmoi_error_string(status ? status : MALMOI_LIMIT));
+            continue;
+        }
+        memcpy(text, revised, strlen(revised) + 1);
+        printf("\n다듬은 글:\n%s\n", text);
+    }
+    printf("\n최종 글:\n%s\n", text);
+}
+
 int main(void) {
     Malmoi *engine = NULL;
     char choice[16];
@@ -149,14 +278,15 @@ int main(void) {
 
     srand((unsigned int)time(NULL));
     while (1) {
-        puts("\nMalmoi\n1. 뜻풀이 역검색 (선택된 역검색 백엔드)\n2. 유사어 (현재 엔진의 단어 유사도)\n3. 말랑이\n4. 단어 사이 다리 놓기\n0. 종료");
+        puts("\nMalmoi\n1. 뜻풀이 역검색 (선택된 역검색 백엔드)\n2. 유사어 (현재 엔진의 단어 유사도)\n3. 말랑이\n4. 단어 사이 다리 놓기\n5. 반복 표현 다듬기\n0. 종료");
         if (!read_line("선택: ", choice, sizeof(choice))) break;
         if (!strcmp(choice, "0")) break;
         if (!strcmp(choice, "1")) run_search(engine, 0);
         else if (!strcmp(choice, "2")) run_search(engine, 1);
         else if (!strcmp(choice, "3")) run_game(engine);
         else if (!strcmp(choice, "4")) run_bridge(engine);
-        else puts("0~4 중에서 선택하세요.");
+        else if (!strcmp(choice, "5")) run_refine(engine);
+        else puts("0~5 중에서 선택하세요.");
     }
     malmoi_close(engine);
     return 0;

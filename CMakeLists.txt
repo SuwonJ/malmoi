@@ -36,6 +36,7 @@ add_library(malmoi_core STATIC
     src/internal/search_backend.c
     src/internal/lexical.c
     src/bridge.c
+    src/refine.c
 )
 target_include_directories(malmoi_core PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/include"
@@ -177,3 +178,8 @@ if(BUILD_TESTING AND MALMOI_WITH_NATIVE_INDEX)
     add_executable(test_sense_filter tests/test_sense_filter.c)
     add_test(NAME sense_filter COMMAND test_sense_filter)
     endif()
+if(BUILD_TESTING)
+    add_executable(test_refine tests/test_refine.c)
+    target_link_libraries(test_refine PRIVATE malmoi_core)
+    add_test(NAME refine COMMAND test_refine)
+endif()
