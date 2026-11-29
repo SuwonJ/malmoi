@@ -20,7 +20,6 @@ function showView() {
     if (link.hash === "#" + id) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
-  document.body.classList.toggle("home", id === "search" && search.classList.contains("search-home"));
 }
 
 function status(node, message, error = false) {
