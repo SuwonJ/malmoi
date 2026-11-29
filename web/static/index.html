@@ -12,7 +12,6 @@
   <header class="top">
     <nav aria-label="말모이 기능">
       <a href="#search" aria-current="page">역사전</a>
-      <a href="#similar">소서러스</a>
       <a href="#bridge">단어 다리</a>
       <a href="#refine">반복 표현 다듬기</a>
       <a href="http://127.0.0.1:8000/" target="_blank" rel="noopener">게임<span class="sr-only"> (새 탭)</span></a>
@@ -27,8 +26,8 @@
           <span>malmoi</span>
         </a>
         <form class="query search-query">
-          <label class="sr-only" for="description">찾고 싶은 단어의 설명</label>
-          <textarea id="description" name="text" rows="4" required placeholder="찾고 싶은 단어를 문장으로 설명해 보세요.&#10;예: 작은 물방울로 조용히 내리는 비"></textarea>
+          <label class="sr-only" for="description">검색할 단어 또는 설명</label>
+          <textarea id="description" name="text" rows="4" required placeholder="단어나 설명을 입력해 보세요.&#10;예: 이슬비, 작은 물방울로 조용히 내리는 비"></textarea>
           <div class="query-actions">
             <output class="bytes" for="description" aria-hidden="true"></output>
             <button class="primary search-button" type="submit" aria-label="검색"><span class="magnifier" aria-hidden="true"></span></button>
@@ -39,28 +38,13 @@
       <div class="surface" hidden>
         <h1>설명과 가장 가까운 우리말</h1>
         <p class="status" role="status" aria-live="polite"></p>
+        <p class="dictionary-warning" role="status" aria-live="polite"></p>
+        <section class="related-words" aria-labelledby="related-title" hidden>
+          <h2 id="related-title">비슷한 말</h2>
+          <ul class="similar-results"></ul>
+        </section>
+        <h2 class="reverse-title" hidden>설명과 가까운 우리말</h2>
         <ol class="search-results"></ol>
-      </div>
-    </section>
-
-    <section id="similar" class="view" aria-label="소서러스" hidden>
-      <div class="query-row">
-        <a class="brand" href="#search" aria-label="말모이 역사전">
-          <span class="logo" aria-hidden="true"><img src="/assets/logo-fold.svg" alt=""><img src="/assets/logo-shadow.svg" alt=""></span>
-          <span>malmoi</span>
-        </a>
-        <form class="query inline-query">
-          <label class="sr-only" for="similar-word">비슷한 말을 찾을 단어</label>
-          <input id="similar-word" name="word" required placeholder="예: 이슬비">
-          <button class="primary" type="submit">찾기</button>
-        </form>
-      </div>
-      <div class="surface">
-        <p class="feature">소서러스</p>
-        <h1>단어와 가까운 우리말</h1>
-        <p class="hint">단어를 입력하면 사전 뜻풀이가 가까운 말을 찾습니다.</p>
-        <p class="status" role="status" aria-live="polite"></p>
-        <ol class="similar-results"></ol>
       </div>
     </section>
 

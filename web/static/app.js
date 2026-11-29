@@ -14,6 +14,7 @@ function element(tag, className, text) {
 }
 
 function showView() {
+  if (location.hash === "#similar") history.replaceState(null, "", "#search");
   const id = views.some(view => "#" + view.id === location.hash) ? location.hash.slice(1) : "search";
   for (const view of views) view.hidden = view.id !== id;
   for (const link of navLinks) {
@@ -46,14 +47,17 @@ async function request(path, data) {
   return result;
 }
 
-function failure(node, error) {
-  const detail = error instanceof TypeError || error instanceof SyntaxError
+function errorDetail(error) {
+  return error instanceof TypeError || error instanceof SyntaxError
     ? "로컬 서버에 연결할 수 없습니다."
     : error.message;
-  status(node, detail, true);
 }
 
-function submit(view, path, busyMessage, onStart, onResult) {
+function failure(node, error) {
+  status(node, errorDetail(error), true);
+}
+
+function submit(view, load, busyMessage, onStart, onResult) {
   const form = view.querySelector("form");
   const button = form.querySelector("button[type='submit']");
   const feedback = view.querySelector(".surface .status");
@@ -72,7 +76,7 @@ function submit(view, path, busyMessage, onStart, onResult) {
     onStart();
     status(feedback, busyMessage);
     try {
-      const result = await request(path, data);
+      const result = await load(data);
       status(feedback, onResult(result, data) || "");
     } catch (error) {
       failure(feedback, error);
@@ -87,49 +91,74 @@ function submit(view, path, busyMessage, onStart, onResult) {
 const rank = index => String(index + 1).padStart(2, "0");
 const score = value => value.toFixed(3);
 
+async function loadDictionary({ text }) {
+  const [reverse, similar] = await Promise.allSettled([
+    request("search", { text }),
+    request("similar", { word: text.trim() }),
+  ]);
+  if (reverse.status === "rejected" && similar.status === "rejected") throw reverse.reason;
+  return { reverse, similar };
+}
+
 const search = document.querySelector("#search");
 const searchCards = search.querySelector(".search-results");
-submit(search, "search", "우리말을 찾고 있습니다…", () => {
+const related = search.querySelector(".related-words");
+const relatedCards = related.querySelector(".similar-results");
+const dictionaryWarning = search.querySelector(".dictionary-warning");
+const reverseTitle = search.querySelector(".reverse-title");
+const searchTitle = search.querySelector("h1");
+
+submit(search, loadDictionary, "우리말을 찾고 있습니다…", () => {
   search.classList.remove("search-home");
   search.classList.add("search-reported");
   search.querySelector(".surface").hidden = false;
   status(search.querySelector(".home-status"), "");
+  dictionaryWarning.textContent = "";
+  searchTitle.textContent = "검색 결과";
+  related.hidden = true;
+  reverseTitle.hidden = true;
+  relatedCards.replaceChildren();
   searchCards.replaceChildren();
-  showView();
-}, result => {
-  for (const [index, item] of result.results.entries()) {
+}, ({ reverse, similar }) => {
+  const definitions = reverse.value?.results ?? [];
+  const neighbors = similar.value?.results ?? [];
+  if (reverse.status === "rejected") {
+    dictionaryWarning.textContent = "설명 검색에 실패했습니다. " + errorDetail(reverse.reason);
+  }
+  if (similar.status === "rejected") {
+    dictionaryWarning.textContent = "비슷한 말을 찾는 중 오류가 발생했습니다. " + errorDetail(similar.reason);
+  }
+  if (neighbors.length) {
+    related.hidden = false;
+    reverseTitle.hidden = !definitions.length;
+    for (const item of neighbors) {
+      const card = element("li", "similar-card");
+      card.append(element("strong", "similar-word", item.word),
+        element("span", "score", "유사도 " + score(item.score)));
+      relatedCards.append(card);
+    }
+  } else if (definitions.length) {
+    searchTitle.textContent = "설명과 가장 가까운 우리말";
+  }
+  const wordHeading = neighbors.length ? "h3" : "h2";
+  for (const [index, item] of definitions.entries()) {
     const card = element("li", "search-card");
     const copy = element("div");
     const title = element("div", "word-line");
-    title.append(element("h2", "word", item.word));
+    title.append(element(wordHeading, "word", item.word));
     if (item.wordType) title.append(element("span", "word-type", item.wordType));
     copy.append(title, element("p", "definition", item.definition),
       element("p", "score", "검색 점수 " + score(item.score)));
     card.append(element("span", "rank", rank(index)), copy);
     searchCards.append(card);
   }
-  return result.results.length ? "" : "설명과 일치하는 결과를 찾지 못했습니다.";
-});
-
-const similar = document.querySelector("#similar");
-const similarCards = similar.querySelector(".similar-results");
-submit(similar, "similar", "비슷한 말을 찾고 있습니다…", () => {
-  similarCards.replaceChildren();
-}, (result, data) => {
-  similar.querySelector("h1").textContent = "‘" + data.word.trim() + "’와 가까운 우리말";
-  for (const [index, item] of result.results.entries()) {
-    const card = element("li", "similar-card");
-    card.append(element("p", "feature", rank(index)), element("h2", "word", item.word),
-      element("p", "score", "유사도 점수 " + score(item.score)));
-    similarCards.append(card);
-  }
-  return result.results.length ? "" : "사전에서 비슷한 말을 찾지 못했습니다.";
+  return definitions.length || neighbors.length ? "" : "검색 결과를 찾지 못했습니다.";
 });
 
 const bridge = document.querySelector("#bridge");
 const path = bridge.querySelector(".path");
 const bridgeForm = bridge.querySelector("form");
-submit(bridge, "bridge", "두 단어를 잇는 경로를 찾고 있습니다…", () => {
+submit(bridge, data => request("bridge", data), "두 단어를 잇는 경로를 찾고 있습니다…", () => {
   path.replaceChildren();
   path.hidden = true;
 }, result => {
@@ -262,7 +291,7 @@ function chooseRepeat(row, button) {
   clearSuggestions();
 }
 
-submit(refine, "refine/analyze", "문단에서 반복 단어를 찾고 있습니다…", clearAnalysis,
+submit(refine, data => request("refine/analyze", data), "문단에서 반복 단어를 찾고 있습니다…", clearAnalysis,
   (result, data) => {
     if (paragraph.value !== data.text) return "";
     if (!result.repeats.length) return "문단에서 반복 단어를 찾지 못했습니다.";
