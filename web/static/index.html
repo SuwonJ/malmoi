@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>말모이</title>
+  <link rel="icon" href="/assets/logo-shadow.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <nav aria-label="말모이 기능">
+      <a href="#search" aria-current="page">역사전</a>
+      <a href="#similar">소서러스</a>
+      <a href="#bridge">단어 다리</a>
+      <a href="#refine">반복 표현 다듬기</a>
+      <a href="http://127.0.0.1:8000/" target="_blank" rel="noopener">게임<span class="sr-only"> (새 탭)</span></a>
+    </nav>
+  </header>
+  <main>
+    <section id="search" class="view search-home" aria-label="역사전">
+      <div class="home-mark" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="query-row">
+        <a class="brand" href="#search" aria-label="말모이 역사전">
+          <span class="logo" aria-hidden="true"><img src="/assets/logo-fold.svg" alt=""><img src="/assets/logo-shadow.svg" alt=""></span>
+          <span>malmoi</span>
+        </a>
+        <form class="query search-query">
+          <label class="sr-only" for="description">찾고 싶은 단어의 설명</label>
+          <textarea id="description" name="text" rows="4" required placeholder="찾고 싶은 단어를 문장으로 설명해 보세요.&#10;예: 작은 물방울로 조용히 내리는 비"></textarea>
+          <div class="query-actions">
+            <output class="bytes" for="description" aria-hidden="true"></output>
+            <button class="primary search-button" type="submit" aria-label="검색"><span class="magnifier" aria-hidden="true"></span></button>
+          </div>
+        </form>
+      </div>
+      <p class="status home-status" role="status" aria-live="polite"></p>
+      <div class="surface" hidden>
+        <h1>설명과 가장 가까운 우리말</h1>
+        <p class="status" role="status" aria-live="polite"></p>
+        <ol class="search-results"></ol>
+      </div>
+    </section>
+
+    <section id="similar" class="view" aria-label="소서러스" hidden>
+      <div class="query-row">
+        <a class="brand" href="#search" aria-label="말모이 역사전">
+          <span class="logo" aria-hidden="true"><img src="/assets/logo-fold.svg" alt=""><img src="/assets/logo-shadow.svg" alt=""></span>
+          <span>malmoi</span>
+        </a>
+        <form class="query inline-query">
+          <label class="sr-only" for="similar-word">비슷한 말을 찾을 단어</label>
+          <input id="similar-word" name="word" required placeholder="예: 이슬비">
+          <button class="primary" type="submit">찾기</button>
+        </form>
+      </div>
+      <div class="surface">
+        <p class="feature">소서러스</p>
+        <h1>단어와 가까운 우리말</h1>
+        <p class="hint">단어를 입력하면 사전 뜻풀이가 가까운 말을 찾습니다.</p>
+        <p class="status" role="status" aria-live="polite"></p>
+        <ol class="similar-results"></ol>
+      </div>
+    </section>
+
+    <section id="bridge" class="view" aria-label="단어 다리" hidden>
+      <div class="query-row">
+        <a class="brand" href="#search" aria-label="말모이 역사전">
+          <span class="logo" aria-hidden="true"><img src="/assets/logo-fold.svg" alt=""><img src="/assets/logo-shadow.svg" alt=""></span>
+          <span>malmoi</span>
+        </a>
+        <form class="query inline-query bridge-query">
+          <label class="sr-only" for="bridge-from">출발 단어</label>
+          <input id="bridge-from" name="from" required placeholder="출발어 · 이슬비">
+          <span class="input-arrow" aria-hidden="true">→</span>
+          <label class="sr-only" for="bridge-to">도착 단어</label>
+          <input id="bridge-to" name="to" required placeholder="도착어 · 가랑비">
+          <button class="primary" type="submit">경로 찾기</button>
+        </form>
+      </div>
+      <div class="surface">
+        <p class="feature">단어 다리</p>
+        <h1>두 단어 사이의 의미 경로</h1>
+        <p class="hint">서로 가까운 단어를 차례로 이어 출발어에서 도착어까지 경로를 찾습니다.</p>
+        <p class="status" role="status" aria-live="polite"></p>
+        <ol class="path" hidden></ol>
+        <button class="chip swap" type="button">출발·도착 바꾸기</button>
+      </div>
+    </section>
+
+    <section id="refine" class="view" aria-label="반복 표현 다듬기" hidden>
+      <div class="query-row">
+        <a class="brand" href="#search" aria-label="말모이 역사전">
+          <span class="logo" aria-hidden="true"><img src="/assets/logo-fold.svg" alt=""><img src="/assets/logo-shadow.svg" alt=""></span>
+          <span>malmoi</span>
+        </a>
+        <form class="query refine-query">
+          <label class="sr-only" for="paragraph">다듬을 문단</label>
+          <textarea id="paragraph" name="text" rows="3" required placeholder="예: 사람이 많은 곳에서 사람을 찾았다. 그 사람은 창가에 서 있었다."></textarea>
+          <div class="query-actions">
+            <output class="bytes" for="paragraph" aria-hidden="true"></output>
+            <button class="primary" type="submit">반복 찾기</button>
+          </div>
+        </form>
+      </div>
+      <div class="surface">
+        <p class="feature">반복 표현 다듬기</p>
+        <h1>반복된 단어를 찾아 자연스럽게 바꿉니다</h1>
+        <p class="hint">뜻을 고른 뒤 유사어를 추천하고, 선택한 위치의 조사까지 함께 맞춥니다.</p>
+        <p class="status" role="status" aria-live="polite"></p>
+        <div class="refine-work" hidden>
+          <div class="panel">
+            <h2 class="feature">원문</h2>
+            <p class="original preserve"></p>
+            <div class="repeat-choices chips" aria-label="반복 단어"></div>
+          </div>
+          <div class="refine-columns">
+            <div class="panel">
+              <h2 class="picked-word"></h2>
+              <label for="meaning">뜻 선택</label>
+              <div class="meaning-row">
+                <select id="meaning"></select>
+                <button class="chip suggest" type="button">후보 찾기</button>
+              </div>
+              <p class="suggest-status" role="status" aria-live="polite"></p>
+              <div class="suggestions chips" aria-label="대체 후보"></div>
+            </div>
+            <fieldset class="panel positions">
+              <legend>바꿀 위치</legend>
+              <div class="occurrences"></div>
+              <p class="occurrence-note hint"></p>
+            </fieldset>
+          </div>
+          <div class="preview-row">
+            <div class="panel preview-panel">
+              <h2 class="feature">미리보기</h2>
+              <p class="preview-text preserve" aria-live="polite">후보와 위치를 골라 미리보기를 확인하세요.</p>
+            </div>
+            <button class="chip preview" type="button" disabled>미리보기</button>
+            <button class="primary apply" type="button" disabled>적용</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,147 @@
+"""Exercise the web API against the actual team runtime."""
+
+from contextlib import contextmanager
+import json
+import os
+from pathlib import Path
+import selectors
+import signal
+import subprocess
+import sys
+import time
+import unittest
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+ROOT = Path(__file__).resolve().parent
+PARAGRAPH = "사람이 많은 곳에서 사람을 찾았다. 그 사람은 창가에 서 있었다."
+
+
+@contextmanager
+def running_server(**settings):
+    with subprocess.Popen(
+        [sys.executable, str(ROOT / "server.py"), "--port", "0"],
+        env={**os.environ, **settings}, stdout=subprocess.PIPE,
+    ) as process:
+        try:
+            with selectors.DefaultSelector() as selector:
+                selector.register(process.stdout, selectors.EVENT_READ)
+                deadline = time.monotonic() + 90
+                output = b""
+                while time.monotonic() < deadline:
+                    if not selector.select(max(0, deadline - time.monotonic())):
+                        break
+                    chunk = os.read(process.stdout.fileno(), 4096)
+                    if not chunk:
+                        break
+                    output += chunk
+                    address = next((line for line in output.splitlines(keepends=True)
+                                    if line.startswith(b"http://") and line.endswith(b"\n")), None)
+                    if address:
+                        yield address.decode().strip(), output.decode()
+                        return
+                raise RuntimeError(f"Web server did not start: {output.decode()}")
+        finally:
+            if process.poll() is None:
+                process.send_signal(signal.SIGINT)
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+
+
+def post(base, path, data):
+    body = data if isinstance(data, bytes) else json.dumps(data, ensure_ascii=False).encode()
+    request = Request(base + "/api/" + path, body, {"Content-Type": "application/json"})
+    try:
+        response = urlopen(request, timeout=90)
+    except HTTPError as error:
+        response = error
+    with response:
+        return response.status, json.load(response)
+
+
+class SmokeTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = running_server()
+        cls.url, cls.logs = cls.server.__enter__()
+        cls.addClassCleanup(cls.server.__exit__, None, None, None)
+
+    def result(self, path, data):
+        code, body = post(self.url, path, data)
+        self.assertEqual(code, 200, body)
+        return body
+
+    def test_native_reverse_search(self):
+        self.assertIn("reverse_backend=native-index", self.logs)
+        self.assertIn("similar_backend=definition-tfidf-bm25", self.logs)
+        body = self.result("search", {"text": "작은 물방울로 조용히 내리는 비"})
+        self.assertTrue(body["results"])
+        self.assertTrue(any("비" in item["word"] for item in body["results"]))
+        self.assertGreater(body["results"][0]["score"], 0)
+        for item in body["results"]:
+            self.assertTrue(item["definition"])
+            self.assertIsInstance(item["wordType"], str)
+            self.assertIsInstance(item["senseId"], int)
+        self.assertEqual(self.result("search", {"text": "🪼🪸"})["results"], [])
+
+    def test_native_similar(self):
+        body = self.result("similar", {"word": "이슬비"})
+        self.assertIn("가랑비", [item["word"].replace("-", "") for item in body["results"]])
+        self.assertTrue(all(0 <= item["score"] <= 1 for item in body["results"]))
+        self.assertEqual(self.result("similar", {"word": "zzqqnonexistent"})["results"], [])
+
+    def test_bridge_path_and_no_path(self):
+        path = self.result("bridge", {"from": "이슬비", "to": "가랑비"})["path"]
+        self.assertGreaterEqual(len(path), 2)
+        self.assertEqual(path[0], {"word": "이슬비", "score": 1.0})
+        self.assertEqual(path[-1]["word"].replace("-", ""), "가랑비")
+        self.assertEqual(self.result("bridge", {"from": "이슬비", "to": "zzqqnonexistent"}), {"path": []})
+
+    def test_refine_spans_meanings_suggestions_and_particle_fix(self):
+        body = self.result("refine/analyze", {"text": PARAGRAPH})
+        repeat = next(item for item in body["repeats"] if item["word"] == "사람")
+        self.assertEqual(repeat["count"], 3)
+        original = PARAGRAPH.encode()
+        spans = repeat["spans"]
+        words = [original[span["start"]:span["start"] + span["length"] + span["tail"]].decode()
+                 for span in spans]
+        self.assertEqual(words, ["사람이", "사람을", "사람은"])
+        sense = next(item for item in repeat["meanings"] if "언어를 사용" in item["definition"])
+        result = self.result("refine/suggest", {"text": PARAGRAPH, "word": "사람", "senseId": sense["senseId"]})
+        self.assertTrue(result["results"])
+        self.assertTrue(all(0 <= item["score"] <= 1 and item["word"] != "사람"
+                            for item in result["results"]))
+        result = self.result("refine/apply", {"text": PARAGRAPH, "word": "사람",
+                                             "replacement": "친구", "selected": [1, 2]})
+        self.assertEqual(result["text"], "사람이 많은 곳에서 친구를 찾았다. 그 친구는 창가에 서 있었다.")
+        self.assertEqual(self.result("refine/analyze", {"text": "창가에 서 있었다."}), {"repeats": []})
+
+    def test_bad_requests(self):
+        for path, data in [
+            ("search", b"{"),
+            ("search", b'{"text": "rain", "extra": NaN}'),
+            ("search", b'{"text": "\\ud800"}'),
+            ("search", {"text": " \t"}),
+            ("search", {"text": "한" * 2731}),
+            ("similar", {"word": 123}),
+            ("bridge", {"from": "비", "to": ""}),
+            ("refine/analyze", {"text": ""}),
+            ("refine/suggest", {"text": PARAGRAPH, "word": "사람", "senseId": False}),
+            ("refine/apply", {"text": PARAGRAPH, "word": "사람", "replacement": "친구", "selected": [3]}),
+        ]:
+            with self.subTest(path=path, data=repr(data)[:100]):
+                code, body = post(self.url, path, data)
+                self.assertEqual(code, 400)
+                self.assertTrue(body["error"])
+
+    def test_engine_error(self):
+        with running_server(MALMOI_NATIVE_INDEX=str(ROOT / "missing-test-index")) as (url, _):
+            code, body = post(url, "search", {"text": "비가 오는 날"})
+            self.assertEqual(code, 500)
+            self.assertIn("I/O", body["error"])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

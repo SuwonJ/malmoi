@@ -183,3 +183,9 @@ if(BUILD_TESTING)
     target_link_libraries(test_refine PRIVATE malmoi_core)
     add_test(NAME refine COMMAND test_refine)
 endif()
+
+# Local dictionary web UI, using the same native engine as the team CLI.
+if(UNIX AND MALMOI_WITH_NATIVE_INDEX)
+    add_library(malmoi_web SHARED web/bridge.c)
+    target_link_libraries(malmoi_web PRIVATE malmoi_core)
+endif()
