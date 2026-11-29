@@ -375,6 +375,12 @@ applyButton.addEventListener("click", () => {
 
 for (const textarea of document.querySelectorAll("textarea")) {
   textarea.addEventListener("input", () => updateBytes(textarea));
+  textarea.addEventListener("keydown", event => {
+    if (event.key !== "Enter" || (!event.ctrlKey && !event.metaKey) ||
+        event.shiftKey || event.altKey || event.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    if (!event.repeat) textarea.form.requestSubmit();
+  });
   updateBytes(textarea);
 }
 window.addEventListener("hashchange", () => {

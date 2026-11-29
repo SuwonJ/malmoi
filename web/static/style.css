@@ -129,7 +129,8 @@ nav a[aria-current] { background: var(--primary); color: var(--paper); }
 }
 .query input { padding: 7px 13px; font-size: 19px; }
 .query-actions { display: flex; justify-content: flex-end; align-items: center; gap: 10px; }
-.bytes { color: var(--muted); font: 12px var(--ui); white-space: nowrap; }
+.shortcut-hint, .bytes { color: var(--muted); font: 12px var(--ui); white-space: nowrap; }
+.shortcut-hint { padding: 3px 6px; border: 1px solid var(--stroke); border-radius: 5px; }
 .bytes.over-limit { color: var(--error); }
 .primary {
   flex: none;
@@ -326,6 +327,7 @@ nav a[aria-current] { background: var(--primary); color: var(--paper); }
   .top { justify-content: center; }
   nav { justify-content: center; border-radius: 24px; }
   nav a { padding: 7px 9px; }
+  .shortcut-hint { display: none; }
   .query-row { display: grid; gap: 14px; margin-bottom: 19px; }
   .query input { padding-inline: 8px; font-size: 18px; }
   .query textarea { padding-inline: 10px; }
