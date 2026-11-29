@@ -79,8 +79,9 @@ nav a[aria-current] { background: var(--primary); color: var(--paper); }
   flex: none;
   height: 54px;
   color: var(--primary);
-  font: 400 28px/1 var(--ui);
-  letter-spacing: -.065em;
+  font: 400 28px/1.2 "Inter", sans-serif;
+  letter-spacing: normal;
+  white-space: nowrap;
 }
 .logo {
   position: relative;
@@ -340,4 +341,26 @@ nav a[aria-current] { background: var(--primary); color: var(--paper); }
   .preview-panel { flex-basis: 100%; }
   .path { padding: 12px; }
   .path-node { min-width: 115px; padding: 10px 16px; }
+}
+
+@keyframes result-arrive {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .view:not([hidden]) > .surface,
+  .search-card, .similar-card, .path-node, .refine-work:not([hidden]) {
+    animation: result-arrive 180ms ease-out;
+  }
+
+  .home-mark i {
+    animation: result-arrive 240ms ease-out backwards;
+  }
+  .home-mark i:nth-child(2) { animation-delay: 45ms; }
+  .home-mark i:nth-child(3) { animation-delay: 90ms; }
+
+  nav a, .primary, .chip {
+    transition: background-color 140ms ease-out, color 140ms ease-out;
+  }
 }
