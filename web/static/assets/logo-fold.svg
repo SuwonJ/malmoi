@@ -1,12 +1,12 @@
 <svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="59.3643" height="59.3643" viewBox="0 0 59.3643 59.3643" fill="none" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
 <g id="Union">
-<use xlink:href="#stroke0_0_5" fill="#D6BA79"/>
+<use xlink:href="#stroke0_0_5" fill="#D7A38A"/>
 <use xlink:href="#stroke0_0_5" fill="url(#paint0_linear_0_5)" fill-opacity="0.55"/>
 </g>
 <defs>
 <linearGradient id="paint0_linear_0_5" x1="0" y1="29.6821" x2="59.3643" y2="29.6821" gradientUnits="userSpaceOnUse">
-<stop stop-color="#3B4B31"/>
-<stop offset="1" stop-color="#D6BA79"/>
+<stop stop-color="#763D33"/>
+<stop offset="1" stop-color="#D7A38A"/>
 </linearGradient>
 <path id="stroke0_0_5" d="M59.3643 0L29.6816 29.6816V59.3643H0V0H59.3643Z"/>
 </defs>

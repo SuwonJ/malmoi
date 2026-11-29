@@ -14,20 +14,20 @@
 
 :root {
   color-scheme: light;
-  --primary: #3b4b31;
-  --action: #293922;
-  --ink: #292a1d;
-  --muted: #615a48;
-  --paper: #fffcf1;
-  --card: #f8f2e1;
-  --tint: #eee5ce;
-  --stroke: #d9cdb0;
-  --accent: #a28242;
-  --error: #842e24;
-  --shadow: 0 10px 32px -16px rgb(67 53 27 / 34%);
+  --primary: #763d33;
+  --action: #582b25;
+  --ink: #302622;
+  --muted: #63534b;
+  --paper: #fffbf4;
+  --card: #f7eee3;
+  --tint: #f1e1d4;
+  --stroke: #deccbd;
+  --accent: #a96853;
+  --error: #8a2721;
+  --shadow: 0 10px 32px -16px rgb(82 47 32 / 28%);
   --paper-background:
-    radial-gradient(ellipse at 50% 44%, #fff8e6 0%, transparent 68%),
-    linear-gradient(165deg, #e4d6aa, #f1e7cd 48%, #f7f0df);
+    radial-gradient(ellipse at 50% 44%, #fff8ef 0%, transparent 68%),
+    linear-gradient(165deg, #ebd3c5, #f3e5d8 48%, #faf1e6);
   --body: "IBM Plex Sans KR", "Pretendard", "Noto Sans KR", sans-serif;
   --ui: "Inter", var(--body);
   font-family: var(--body);
