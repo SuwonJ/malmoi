@@ -6,7 +6,14 @@
 bash web/start.sh
 ```
 
-브라우저에서 http://127.0.0.1:8001/ 을 엽니다. 다른 포트는 `bash web/start.sh --port 8002`로 지정할 수 있습니다. 상단 게임 메뉴는 별도로 실행한 말랑이의 8000번 포트를 엽니다.
+브라우저에서 http://127.0.0.1:8001/ 을 엽니다. 다른 포트는 `bash web/start.sh --port 8002`로 지정할 수 있습니다. 상단 게임 메뉴는 별도로 실행한 말랑이를 새 탭에서 엽니다. 웹 UI를 실행한 뒤 다른 터미널에서 말랑이를 띄웁니다.
+
+```sh
+cmake --build --preset team --target mallangi_web
+MALLANGI_WORDS="$PWD/games/mallangi/daily-words.txt" \
+  MALLANGI_STATE="$PWD/build/team/mallangi-state.sqlite3" \
+  python3 games/mallangi/server.py
+```
 
 역사전 검색창에 단어나 설명을 입력합니다. 입력한 단어의 유사어가 있으면 같은 결과 화면에 ‘비슷한 말’이 표시됩니다. 단어 유형과 뜻풀이는 검색된 사전 항목에서 그대로 가져옵니다. 검색 점수와 유사도는 엔진의 순위 점수입니다. 단어 다리에 출발어 `이슬비`와 도착어 `가랑비`를 입력하면 짧은 경로를 확인할 수 있습니다. 탐색 한도에 도달하거나 경로를 찾지 못하면 빈 경로를 반환합니다.
 
