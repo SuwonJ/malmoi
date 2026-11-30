@@ -7,6 +7,7 @@
 #include <time.h>
 #include "game.h"
 #include "daily.h"
+#include "malmoi_bridge.h"
 
 static Malmoi *engine;
 void *mallangi_create(void) { return calloc(1, sizeof(GameState)); }
@@ -18,6 +19,22 @@ static int open_engine(void) {
     int status = malmoi_open(&engine);
     if (status == MALMOI_OK) srand((unsigned)time(NULL));
     return status;
+}
+
+/* HTTPServer serializes these calls with game calls: reuse the same index. */
+void *mallangi_dictionary_engine(void) {
+    return open_engine() == MALMOI_OK ? engine : NULL;
+}
+
+int mallangi_word_bridge(const char *from, const char *to, MalmoiStep *out,
+                         size_t capacity, size_t *count) {
+    int status = open_engine();
+    if (status != MALMOI_OK) return status;
+    MalmoiBridgeOptions options;
+    malmoi_bridge_default_options(&options);
+    /* Bound public requests rather than allow arbitrary search budgets. */
+    options.max_visits = 24;
+    return malmoi_bridge(engine, from, to, &options, out, capacity, count);
 }
 
 // Validate the whole 32-entry pool used by game_start(), not only a lucky draw.

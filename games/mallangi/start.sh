@@ -41,6 +41,9 @@ if [[ ! -f "$MALLANGI_LIBRARY" ]]; then
     echo '뜻풀이 고정 게임 라이브러리를 먼저 빌드하세요: cmake --build build/team --target mallangi_web' >&2
     exit 1
 fi
+library_dir=$(CDPATH= cd -- "$(dirname -- "$MALLANGI_LIBRARY")" && pwd)
+export MALMOI_NATIVE_INDEX="${MALMOI_NATIVE_INDEX:-$library_dir/runtime/index}"
+export MALMOI_KIWI_MODEL="${MALMOI_KIWI_MODEL:-$library_dir/runtime/model/models/cong/base}"
 # Explicit options take precedence over old environment variables.
 unset MALLANGI_ANSWER
 if [[ "$mode" == demo ]]; then
@@ -49,15 +52,15 @@ if [[ "$mode" == demo ]]; then
 else
     export MALLANGI_STATE="${MALLANGI_STATE:-$script_dir/mallangi-state.sqlite3}"
 fi
-export MALMOI_DATA="${MALMOI_DATA:-$project_root/data/full/dictionary-full.mlm}"
 export MALLANGI_WORDS="${MALLANGI_WORDS:-$script_dir/daily-words.txt}"
 if [[ "$mode" == daily && ! -s "$MALLANGI_WORDS" ]]; then
     echo '검증된 정답 후보 파일이 없습니다. 먼저 아래 명령을 실행해주세요.' >&2
     echo "python3 \"$script_dir/prepare_daily.py\"" >&2
     exit 1
 fi
-export MALLANGI_HOST=127.0.0.1
-export MALLANGI_ORIGINS=''
+export MALLANGI_HOST="${MALLANGI_HOST:-127.0.0.1}"
+export MALLANGI_ORIGINS="${MALLANGI_ORIGINS:-}"
+port=${PORT:-8000}
 if [[ -n "$lan_address" ]]; then
     python3 - "$lan_address" <<'PY'
 import ipaddress
@@ -84,10 +87,11 @@ import os
 from pathlib import Path
 import sys
 try:
-    dataset = Path(os.environ['MALMOI_DATA']).resolve(strict=True)
-    if not dataset.is_file():
-        raise ValueError('데이터셋 파일이 아닙니다.')
-    engine = ctypes.CDLL(str(Path(sys.argv[1]) / 'libmallangi_web.so'))
+    if os.environ.get('MALMOI_DATA'):
+        dataset = Path(os.environ['MALMOI_DATA']).resolve(strict=True)
+        if not dataset.is_file():
+            raise ValueError('데이터셋 파일이 아닙니다.')
+    engine = ctypes.CDLL(os.environ['MALLANGI_LIBRARY'])
     for symbol in ('mallangi_join', 'mallangi_saved_answer', 'mallangi_restore'):
         getattr(engine, symbol)
     engine.mallangi_create.argtypes = []
@@ -111,14 +115,14 @@ except (OSError, ValueError, AttributeError, MemoryError) as error:
 PY
 
 if ((check_only)); then exit 0; fi
-if command -v ss >/dev/null && [[ -n "$(ss -H -ltn 'sport = :8000')" ]]; then
-    echo '8000번 포트를 이미 사용 중입니다. 기존 서버를 Ctrl+C로 종료해주세요.' >&2
+if command -v ss >/dev/null && [[ -n "$(ss -H -ltn "sport = :$port")" ]]; then
+    echo "$port번 포트를 이미 사용 중입니다. 기존 서버를 Ctrl+C로 종료해주세요." >&2
     exit 1
 fi
 if [[ -n "$lan_address" ]]; then
-    echo "친구 접속 주소: http://$lan_address:8000"
+    echo "친구 접속 주소: http://$lan_address:$port"
     echo 'Windows 포트 전달과 방화벽은 기존 설정을 사용합니다.'
 else
-    echo '접속 주소: http://localhost:8000'
+    echo "접속 주소: http://localhost:$port"
 fi
 exec python3 "$script_dir/server.py"
