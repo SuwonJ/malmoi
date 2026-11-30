@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: mallangi
+    runtime: docker
+    plan: 2c-4g
+    healthCheckPath: /health
+    envVars:
+      - key: MALLANGI_HOST
+        value: 0.0.0.0
+      - key: MALLANGI_ORIGINS
+        sync: false
+      - key: MALLANGI_STATE
+        value: /var/lib/mallangi/mallangi-state.sqlite3
+      - key: MALLANGI_RATE_LIMIT
+        value: 60
+    disk:
+      name: mallangi-state
+      mountPath: /var/lib/mallangi
+      sizeGB: 1

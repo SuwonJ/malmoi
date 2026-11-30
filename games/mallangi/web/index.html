@@ -570,27 +570,235 @@
                 grid-column: auto;
             }
         }
+        .page-menu { display:flex; flex-wrap:wrap; gap:8px; margin:24px 0; }
+        .page-menu a { padding:12px 18px; border:1px solid var(--line); border-radius:12px;
+            color:var(--ink); background:var(--surface); text-decoration:none; font-weight:600; }
+        .page-menu a[aria-current="page"] { background:var(--accent); color:white; border-color:var(--accent); }
+        .page-menu a:focus-visible { outline:3px solid var(--highlight); outline-offset:3px; }
+        .menu-page { max-width:800px; margin:0 auto 36px; }
+        .menu-page h1 { font-size:28px; margin:0 0 12px; }
+        .menu-page .word-input { width:100%; margin:8px 0 16px; }
+        .menu-page .side-text { overflow-wrap:anywhere; }
+        #shopItems { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:12px; }
+        #menuFeedback { padding:12px 16px; background:var(--accent-soft); border-radius:12px; margin-bottom:20px; }
+        #menuFeedback.error { color:var(--danger); }
+        .page-menu-note { color:var(--muted); font-size:14px; }
+        @media (max-width:600px) { .page-menu { gap:6px; } .page-menu a { padding:12px; font-size:14px; } }
+        /* Reference layout: lavender canvas, folded mark, white workspace. */
+        :root {
+            --background:#f8f3ff; --surface:#fff; --ink:#30283b; --muted:#81768e;
+            --line:#eee5f7; --accent:#a174ff; --accent-soft:#f5efff;
+            --highlight:#d7bbff; --shadow:0 3px 14px rgba(67,32,99,.08);
+        }
+        body { background:linear-gradient(180deg,#e6cafa 0,#f3e7fc 280px,#fff 720px); }
+        .header { background:transparent; border:0; backdrop-filter:none; }
+        .header-inner { max-width:1440px; padding:24px 32px 10px; gap:28px; }
+        .brand { text-decoration:none; color:var(--ink); flex-shrink:0; }
+        .brand-mark { width:34px; height:42px; border-radius:9px 9px 0 0;
+            background:linear-gradient(135deg,#7100b7 0 52%,transparent 53%),linear-gradient(45deg,transparent 0 49%,#ceb0f4 50%);
+            font-size:0; }
+        .brand-name { font-size:26px; font-weight:500; letter-spacing:-1px; }
+        .brand-sub { font-size:10px; letter-spacing:0; }
+        .header-title { flex:1; display:flex; align-items:center; justify-content:space-between;
+            min-width:0; padding:9px 10px 9px 22px; background:white; border-radius:40px;
+            box-shadow:0 3px 10px #46265c25; font-size:17px; }
+        .demo-badge { background:var(--accent); color:white; padding:9px 15px; font-size:10px; margin-left:12px; }
+        .container { max-width:1440px; padding:0 32px 40px; }
+        .page-menu { justify-content:flex-end; margin:10px 0 18px; gap:4px; }
+        .page-menu a { padding:9px 17px; font-size:13px; border:0; border-radius:999px; color:#793db3; }
+        .page-menu a[aria-current="page"] { box-shadow:0 2px 8px #9254db30; }
+        .hero { background:white; border:1px solid var(--line); border-bottom:0;
+            border-radius:24px 24px 0 0; padding:24px 28px 4px; }
+        .eyebrow { font-size:10px; letter-spacing:1px; color:#9857dc; }
+        .hero h1 { font-size:25px; font-weight:500; letter-spacing:-.7px; margin:12px 0; max-width:none; line-height:1.5; }
+        .hero h1 br { display:none; }
+        .hero p { font-size:12px; line-height:1.7; }
+        .hero p br { display:none; }
+        .layout { background:white; border:1px solid var(--line); border-top:0;
+            border-radius:0 0 24px 24px; padding:20px 28px 36px; margin-top:0;
+            min-height:570px; grid-template-columns:minmax(0,1fr) 230px; gap:28px; }
+        .panel { box-shadow:none; border-radius:18px; }
+        .game-panel { border:0; padding:0; min-width:0; }
+        .section-title,.side-title { font-size:14px; }
+        .section-caption { font-size:10px; color:#a174d2; }
+        .cards { gap:14px; margin-top:14px; }
+        .word-card { background:#fff; min-height:132px; padding:18px; border:1px solid var(--line); box-shadow:none; border-radius:16px; }
+        .card-number { color:#a174ff; font-size:9px; letter-spacing:1px; }
+        .card-word { font-size:22px; font-weight:500; margin:16px 0; }
+        .card-bottom { margin-top:0; padding-top:0; border:0; }
+        .score { font-size:16px; color:#8052bc; }
+        .score-label,.word-card .side-text { font-size:11px; }
+        .divider { margin:22px 0; }
+        .word-input { border-radius:16px; border-color:var(--line); background:white; font-size:14px; }
+        .word-input:focus { border-color:var(--accent); outline:2px solid var(--accent-soft); }
+        .submit-button,.result-button { background:var(--accent); border-radius:999px; box-shadow:none; }
+        .submit-button:hover,.result-button:hover { background:#8959e8; }
+        .restart:hover { background:#ebe0fc; }
+        .restart { color:#8650bf; background:var(--accent-soft); border:1px solid var(--line); border-radius:999px; padding:10px 16px; }
+        .attempt-dot { background:var(--accent); }
+        .attempt-dot.used { background:#eee8f5; }
+        .history { border:1px solid var(--line); border-radius:16px; padding:18px; }
+        .history-item { border-color:var(--line); }
+        .history-rank { color:#a174ff; }
+        .sidebar { gap:14px; }
+        .side-panel { padding:20px; }
+        .side-text,.notice { font-size:12px; line-height:1.8; }
+        .status-chip { background:var(--accent-soft); color:#8650bf; }
+        .result-panel { border-color:var(--line); background:#f9f5ff; }
+        .menu-page { max-width:none; min-height:620px; padding:28px; background:white;
+            border:1px solid var(--line); border-radius:24px; box-shadow:var(--shadow); }
+        .menu-page h1 { font-weight:500; font-size:25px; }
+        .menu-page > .panel { max-width:900px; margin-top:24px; }
+        .menu-page-note { font-size:12px; line-height:1.8; }
+        .footer { font-size:10px; color:#9b87ac; }
+        @media(max-width:800px) {
+            .header-inner { padding:18px 16px 8px; gap:16px; }
+            .brand-name { font-size:22px; } .brand-sub { display:none; }
+            .container { padding:0 16px 24px; }
+            .layout { grid-template-columns:1fr; padding:16px 20px 24px; }
+            .hero { padding:22px 20px 4px; }
+            .sidebar { grid-template-columns:1fr 1fr; }
+            .sidebar > .notice,.sidebar > #dailyInfo { grid-column:1/-1; }
+            .page-menu { justify-content:flex-start; }
+        }
+        @media(max-width:480px) {
+            .header-title { font-size:13px; padding-left:14px; }
+            .demo-badge { display:none; }
+            .brand-mark { width:26px; height:32px; }
+            .page-menu a { padding:10px 12px; font-size:12px; }
+            .hero h1 { font-size:21px; }
+            .cards { grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; }
+            .word-card { padding:12px 9px; min-height:120px; }
+            .card-word { font-size:16px; overflow-wrap:anywhere; }
+            .card-bottom { flex-wrap:wrap; gap:4px; }
+            .word-card .restart { padding:8px; font-size:11px; }
+            .sidebar { grid-template-columns:1fr; }
+            .menu-page { padding:22px 18px; }
+        }
+        .dictionary-home { padding-top:58px; }
+        .dictionary-home h1 { font-size:clamp(28px,4vw,46px); line-height:1.4; margin:20px 0; }
+        .dictionary-form { max-width:820px; display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin:28px 0; }
+        .dictionary-form label { width:100%; font-size:13px; color:var(--muted); }
+        .dictionary-form textarea { width:100%; padding:20px; border:1px solid var(--line); border-radius:20px; font:inherit; color:var(--ink); resize:vertical; min-height:110px; }
+        .dictionary-form textarea:focus { outline:2px solid var(--accent); }
+        .dictionary-form .word-input { flex:1; min-width:160px; }
+        .dictionary-search-box { display:flex; align-items:center; gap:12px; width:100%; padding:12px;
+            border:1px solid var(--line); border-radius:32px; background:white; box-shadow:var(--shadow); }
+        .dictionary-search-box:focus-within { border-color:var(--accent); outline:2px solid var(--accent-soft); }
+        .dictionary-search-box textarea { flex:1; width:0; min-width:0; min-height:68px; padding:12px;
+            border:0; border-radius:18px; background:transparent; resize:vertical; line-height:1.6; }
+        .dictionary-search-box textarea:focus { outline:none; }
+        .dictionary-search-box .submit-button { flex:0 0 auto; display:flex; align-items:center; justify-content:center;
+            gap:6px; width:auto; min-width:68px; height:48px; padding:0 14px; font-size:14px; }
+        .dictionary-search-box .submit-button:focus-visible { outline:3px solid var(--ink); outline-offset:3px; }
+        .dictionary-search-box svg { width:18px; height:18px; }
+        .dictionary-results { list-style:none; padding:0; display:grid; gap:12px; max-width:1000px; }
+        .dictionary-results li { padding:20px; border:1px solid var(--line); border-radius:16px; background:#fcfaff; overflow-wrap:anywhere; }
+        .dictionary-results h2 { font-size:21px; font-weight:500; margin:0 0 10px; }
+        .dictionary-results p { font-size:14px; line-height:1.8; margin:8px 0; }
+        .dictionary-results small { color:var(--muted); }
+        .dictionary-results .restart { margin-top:12px; }
+        .bridge-results { display:flex; flex-wrap:wrap; }
+        .bridge-results li { flex:1 1 150px; }
+        .bridge-results li + li::before { content:'→'; color:var(--accent); }
+        @media(max-width:480px) { .dictionary-home { padding-top:28px; } .dictionary-form .submit-button { width:auto; } }
+        .duel-players { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; max-width:820px; }
+        .duel-players [aria-current="true"] { border:2px solid var(--accent); background:var(--accent-soft); }
     </style>
 </head>
 
 <body>
     <header class="header">
         <div class="header-inner">
-            <div class="brand">
+            <a class="brand" href="#dictionary" aria-label="malmoi 역사전 홈">
                 <div class="brand-mark" aria-hidden="true">ㅁ</div>
                 <div>
-                    <div class="brand-name">말랑이</div>
-                    <div class="brand-sub">MALMOI WORD GAME</div>
+                    <div class="brand-name">malmoi</div>
+                    <div class="brand-sub">말모이, 설명으로 찾는 우리말</div>
                 </div>
-            </div>
-            <span class="demo-badge">DEMO VERSION</span>
+            </a>
+            <div class="header-title"><span id="headerPageTitle">MALANGI</span><span class="demo-badge">DAILY PLAY</span></div>
         </div>
     </header>
 
     <main class="container">
+        <nav class="page-menu" aria-label="주 메뉴">
+            <a href="#dictionary">역사전</a>
+            <a href="#similar">유사어</a>
+            <a href="#bridge">단어 다리</a>
+            <a href="#game" aria-current="page">MALANGI</a>
+            <a href="#maldalmi">MALDALMI</a>
+            <a href="#friends">친구방</a>
+            <a href="#records">내 기록</a>
+            <a href="#wallet">상금·지갑</a>
+            <a href="#shop">꾸미기</a>
+            <a href="#account">계정</a>
+        </nav>
+        <p id="menuFeedback" role="status" hidden></p>
+        <section id="page-wallet" class="menu-page" hidden aria-labelledby="title-wallet">
+            <h1 id="title-wallet">상금·지갑</h1>
+            <p>매일 기본 10,000코인 + 전날 잔액 이월. KST 자정에 계정 정답자에게 균등 분배합니다.</p>
+            <p id="walletSummary"></p><p id="prizeYesterday"></p>
+            <h2>지갑 내역</h2><ol id="walletLedger" class="dictionary-results"></ol>
+            <p class="page-menu-note">게임 내부 가상 재화이며 유료 구매와 현금 환전은 제공하지 않습니다. 기존 잔액은 보존됩니다.</p>
+        </section>
+        <section id="page-maldalmi" class="menu-page" hidden aria-labelledby="title-maldalmi">
+            <div class="eyebrow">GAME SH · TWO PLAYER WORD DUEL</div>
+            <h1 id="title-maldalmi">MALDALMI</h1>
+            <p class="page-menu-note">한 기기에서 두 사람이 번갈아 즐기는 단어 유사도 대결입니다. 각자 LIFE 3개, 턴당 30초! 기준 단어의 상위 5,000위 유사도 이상이면 성공합니다.</p>
+            <p class="page-menu-note">기준 단어를 포함한 단어·중복·미등록 단어는 재입력합니다. 재입력 중에도 시간은 흐르며 시간 초과 시 패배합니다. 최대 128회 제출 후 LIFE로 승패를 정합니다.</p>
+            <button id="duelStart" class="restart" type="button">새 대전 시작</button>
+            <button id="duelRecover" class="restart" type="button" hidden>대전 다시 불러오기</button>
+            <p class="page-menu-note">진행 중인 대전은 새로고침 후 복구할 수 있습니다. 서버 재시작 또는 1시간 미접속 시 종료됩니다. 말랑이 기록과는 별개입니다.</p>
+            <p id="duelFeedback" role="status" aria-live="polite"></p>
+            <div id="duelBoard" hidden>
+                <h2 id="duelBase"></h2><p id="duelThreshold" class="side-text"></p>
+                <div class="duel-players"><div id="duelP1" class="panel side-panel"></div><div id="duelP2" class="panel side-panel"></div></div>
+                <p id="duelTurn" role="status"></p><p>남은 시간 <strong id="duelClock">30</strong>초</p>
+                <form id="duelForm" class="dictionary-form"><label for="duelWord">현재 플레이어의 단어</label>
+                    <input id="duelWord" class="word-input" maxlength="21" autocomplete="off" required placeholder="한글 단어 입력">
+                    <button id="duelSubmit" class="submit-button" type="submit">제출</button></form>
+                <h2>대전 기록</h2><ol id="duelHistory" class="dictionary-results"></ol>
+            </div>
+        </section>
+        <section id="page-dictionary" class="menu-page dictionary-home" hidden aria-labelledby="title-dictionary">
+            <div class="eyebrow">MALMOI · REVERSE DICTIONARY</div>
+            <h1 id="title-dictionary">뜻은 떠오르는데,<br>단어가 생각나지 않을 때.</h1>
+            <p class="page-menu-note">찾고 싶은 우리말을 설명해주세요. 전체 사전의 뜻풀이에서 가까운 단어를 찾아드립니다.</p>
+            <form id="dictionaryForm" class="dictionary-form">
+                <label for="dictionaryQuery">어떤 뜻의 단어를 찾고 있나요?</label>
+                <div class="dictionary-search-box">
+                    <textarea id="dictionaryQuery" rows="2" maxlength="2500" required placeholder="예: 아주 가늘게 내리는 비"></textarea>
+                    <button class="submit-button" type="submit" aria-label="우리말 찾기">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
+                        <span>찾기</span>
+                    </button>
+                </div>
+            </form>
+            <p class="page-menu-note">검색 예시: 아주 가늘게 내리는 비 · 다른 사람의 처지를 이해하는 마음</p>
+            <p id="dictionaryStatus" role="status" aria-live="polite"></p>
+            <ol id="dictionaryResults" class="dictionary-results"></ol>
+        </section>
+        <section id="page-similar" class="menu-page" hidden aria-labelledby="title-similar">
+            <div class="eyebrow">RELATED WORDS</div><h1 id="title-similar">가까운 뜻, 새로운 표현</h1>
+            <p class="page-menu-note">사전에 있는 단어를 입력하면 뜻풀이가 가까운 단어를 찾습니다. 유사어가 언제나 문장에서 바꿔 쓸 수 있는 동의어는 아닙니다.</p>
+            <form id="similarForm" class="dictionary-form"><label for="similarQuery">기준 단어</label>
+                <input id="similarQuery" class="word-input" maxlength="80" required placeholder="이슬비">
+                <button class="submit-button" type="submit">유사어 찾기</button></form>
+            <p id="similarStatus" role="status" aria-live="polite"></p><ol id="similarResults" class="dictionary-results"></ol>
+        </section>
+        <section id="page-bridge" class="menu-page" hidden aria-labelledby="title-bridge">
+            <div class="eyebrow">WORD BRIDGE</div><h1 id="title-bridge">두 단어 사이의 의미 경로</h1>
+            <p class="page-menu-note">유사한 단어를 따라 출발 단어에서 도착 단어까지 연결합니다. 최대 6칸, 24개 단어 탐색 한도 안에서 경로를 찾습니다.</p>
+            <form id="bridgeForm" class="dictionary-form bridge-form">
+                <label for="bridgeQuery">출발 단어</label><input id="bridgeQuery" class="word-input" maxlength="80" required placeholder="이슬비">
+                <label for="bridgeTarget">도착 단어</label><input id="bridgeTarget" class="word-input" maxlength="80" required placeholder="가랑비">
+                <button class="submit-button" type="submit">경로 찾기</button><button id="bridgeSwap" class="restart" type="button">출발·도착 바꾸기</button></form>
+            <p id="bridgeStatus" role="status" aria-live="polite"></p><ol id="bridgeResults" class="dictionary-results bridge-results"></ol>
+        </section>
         <section class="hero">
             <div class="eyebrow">TODAY'S WORD PUZZLE</div>
-            <h1>세 개의 단서로<br>오늘의 단어를 찾으세요.</h1>
+            <h1>세 개의 단서로 오늘의 단어를 맞혀보세요.</h1>
             <p>
                 단어 카드의 유사도를 살펴보고 비밀 단어를 추리하세요.<br>
                 정답을 제출할 수 있는 기회는 다섯 번입니다.
@@ -675,10 +883,30 @@
                 </div>
             </aside>
         </div>
+        <section id="page-friends" class="menu-page" hidden aria-labelledby="title-friends">
+            <h1 id="title-friends" tabindex="-1">친구방</h1>
+            <p class="page-menu-note">친구를 초대하고 공유 단서·랭킹·협동 미션을 확인하세요. 내 카드 공유는 MALANGI에서 할 수 있습니다.</p>
+        </section>
+        <section id="page-records" class="menu-page" hidden aria-labelledby="title-records">
+            <h1 id="title-records" tabindex="-1">내 기록</h1>
+            <p class="page-menu-note">참여 기록과 보상을 확인하고 오늘의 결과 이미지를 공유하세요.</p>
+        </section>
+        <section id="page-shop" class="menu-page" hidden aria-labelledby="title-shop">
+            <h1 id="title-shop" tabindex="-1">꾸미기</h1>
+            <p class="page-menu-note">계정 지갑의 사용 가능한 코인으로 꾸미기를 구매하세요. 교환에 잠긴 코인은 사용할 수 없습니다.</p>
+            <div id="shopPanel" class="panel side-panel"><p id="shopBalance" class="side-text"></p></div>
+        </section>
+        <section id="page-account" class="menu-page" hidden aria-labelledby="title-account">
+            <h1 id="title-account" tabindex="-1">계정</h1>
+            <p class="page-menu-note">닉네임을 관리하고 게스트 기록을 계정에 보관하세요.</p>
+            <div id="accountPanel" class="panel side-panel"></div>
+        </section>
     </main>
 
     <footer class="footer">MALMOI PROJECT · MALLANGI</footer>
 
     <script src="app.js"></script>
+    <script src="maldalmi.js"></script>
+    <script src="economy.js"></script>
 </body>
 </html>
