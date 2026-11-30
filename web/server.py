@@ -3,6 +3,8 @@
 import argparse
 import ctypes as C
 import json
+import http.client
+import math
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -136,11 +138,36 @@ class API:
         self.engine = engine
 
     def search(self, data):
-        text = utf8(data, "text", TEXT_LIMIT)
-        rows = self.engine.list(self.engine.search, SenseResult, RESULT_LIMIT, text)
-        return {"results": [{"word": decode(row.word), "definition": decode(row.definition),
-                             "wordType": decode(row.word_type), "senseId": row.sense_id,
-                             "score": row.score} for row in rows]}
+        text = utf8(data, "text", TEXT_LIMIT).decode("utf-8").strip()
+        port = int(os.environ.get("MALMOI_BGE_PORT", "8010"))
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
+        try:
+            payload = json.dumps({"query": text, "limit": RESULT_LIMIT}, ensure_ascii=False).encode("utf-8")
+            connection.request("POST", "/search", payload, {"Content-Type": "application/json"})
+            response = connection.getresponse()
+            body = response.read(1024 * 1024 + 1)
+            if response.status != 200 or len(body) > 1024 * 1024:
+                raise APIError(502, "BGE 검색 서버가 요청을 처리하지 못했습니다.")
+            try:
+                result = json.loads(body)
+                if (not isinstance(result, dict) or result.get("backend") != "bge-m3-dense"
+                        or result.get("query") != text or not isinstance(result.get("results"), list)
+                        or len(result["results"]) > RESULT_LIMIT):
+                    raise ValueError("invalid model response")
+                for item in result["results"]:
+                    if (not isinstance(item, dict)
+                            or not all(isinstance(item.get(k), str) for k in ("word", "definition", "wordType"))
+                            or type(item.get("senseId")) is not int
+                            or type(item.get("score")) not in (int, float)
+                            or not math.isfinite(item["score"])):
+                        raise ValueError("invalid model result")
+            except (ValueError, UnicodeError, RecursionError) as exc:
+                raise APIError(502, "BGE 검색 서버의 응답이 올바르지 않습니다.") from exc
+            return {"results": result["results"]}
+        except (OSError, http.client.HTTPException) as exc:
+            raise APIError(503, "BGE 검색 서버에 연결할 수 없습니다. 서버 실행 상태를 확인해 주세요.") from exc
+        finally:
+            connection.close()
 
     def similar(self, data):
         word = utf8(data, "word", TEXT_LIMIT, trim=True)
@@ -260,7 +287,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError
             except (ValueError, TimeoutError, RecursionError) as exc:
                 raise APIError(400, "올바른 JSON 요청을 보내 주세요.") from exc
-            if self.server.engine_error:
+            if route != "search" and self.server.engine_error:
                 raise self.server.engine_error
             result = getattr(self.server.api, route)(data)
             self.json_reply(200, result)
@@ -284,6 +311,7 @@ def main():
     with Server(("127.0.0.1", args.port), Handler) as server:
         try:
             server.engine_error = None
+            server.api = API(None)
             try:
                 engine = Engine()
                 server.api = API(engine)

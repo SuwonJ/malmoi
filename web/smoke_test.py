@@ -73,18 +73,32 @@ class SmokeTest(unittest.TestCase):
         self.assertEqual(code, 200, body)
         return body
 
-    def test_native_reverse_search(self):
+    def test_bge_reverse_search(self):
         self.assertIn("reverse_backend=native-index", self.logs)
         self.assertIn("similar_backend=definition-tfidf-bm25", self.logs)
         body = self.result("search", {"text": "작은 물방울로 조용히 내리는 비"})
         self.assertTrue(body["results"])
-        self.assertTrue(any("비" in item["word"] for item in body["results"]))
         self.assertGreater(body["results"][0]["score"], 0)
         for item in body["results"]:
             self.assertTrue(item["definition"])
             self.assertIsInstance(item["wordType"], str)
             self.assertIsInstance(item["senseId"], int)
-        self.assertEqual(self.result("search", {"text": "🪼🪸"})["results"], [])
+
+    def test_search_matches_model_server(self):
+        query = "지원서를 보낼지 말지 계속 고민하며 결정을 못 내리는 상태"
+        actual = self.result("search", {"text": query})["results"]
+        request = Request("http://127.0.0.1:8010/search",
+                          json.dumps({"query": query, "limit": 12}, ensure_ascii=False).encode(),
+                          {"Content-Type": "application/json"})
+        with urlopen(request, timeout=90) as response:
+            expected = json.load(response)["results"]
+        self.assertEqual(actual, expected)
+
+    def test_model_unavailable_returns_503(self):
+        with running_server(MALMOI_BGE_PORT="1") as (url, _):
+            code, body = post(url, "search", {"text": "비"})
+            self.assertEqual(code, 503)
+            self.assertIn("BGE 검색 서버", body["error"])
 
     def test_native_similar(self):
         body = self.result("similar", {"word": "이슬비"})
@@ -138,7 +152,7 @@ class SmokeTest(unittest.TestCase):
 
     def test_engine_error(self):
         with running_server(MALMOI_NATIVE_INDEX=str(ROOT / "missing-test-index")) as (url, _):
-            code, body = post(url, "search", {"text": "비가 오는 날"})
+            code, body = post(url, "similar", {"word": "비"})
             self.assertEqual(code, 500)
             self.assertIn("I/O", body["error"])
 

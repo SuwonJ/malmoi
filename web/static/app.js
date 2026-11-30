@@ -152,7 +152,8 @@ submit(search, loadDictionary, "우리말을 찾고 있습니다…", () => {
     card.append(element("span", "rank", rank(index)), copy);
     searchCards.append(card);
   }
-  return definitions.length || neighbors.length ? "" : "검색 결과를 찾지 못했습니다.";
+  return definitions.length || neighbors.length || reverse.status === "rejected"
+    ? "" : "검색 결과를 찾지 못했습니다.";
 });
 
 const bridge = document.querySelector("#bridge");
