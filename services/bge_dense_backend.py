@@ -1,0 +1,132 @@
+"""Persistent, original BGE-M3 dense search over the S7 corpus."""
+import hashlib
+import json
+import mmap
+import os
+import struct
+import time
+from pathlib import Path
+
+import numpy as np
+import torch
+from transformers import AutoModel, AutoTokenizer
+
+REVISION = "5617a9f61b028005a4858fdac845db406aefb181"
+EXPERIMENTS = Path.home() / "Documents/malmoi/experiments"
+BASE = EXPERIMENTS / "embedding_baselines_20261122"
+DEFAULT_MODEL = BASE / "huggingface/hub/models--BAAI--bge-m3/snapshots" / REVISION
+DEFAULT_DENSE = BASE / "bge"
+DEFAULT_METADATA = Path.home() / "Documents/malmoi/build/team/runtime/index"
+
+
+class DenseBackend:
+    def __init__(self, model_path=None, dense_path=None, metadata_path=None):
+        self.model_path = Path(model_path or os.environ.get("MALMOI_BGE_MODEL", DEFAULT_MODEL))
+        self.dense_path = Path(dense_path or os.environ.get("MALMOI_BGE_DENSE_INDEX", DEFAULT_DENSE))
+        self.metadata_path = Path(metadata_path or os.environ.get("MALMOI_BGE_METADATA", DEFAULT_METADATA))
+        self.device = torch.device("cuda")
+        self.model = None
+        self.corpus = None
+        self.metadata_file = None
+        self.metadata_map = None
+
+    def load(self):
+        if not torch.cuda.is_available():
+            raise RuntimeError("CUDA is unavailable")
+        manifest = json.loads((self.dense_path / "manifest.json").read_text())
+        if (manifest["model"] != "BAAI/bge-m3" or manifest["revision"] != REVISION
+                or manifest["dimension"] != 1024 or manifest["dtype"] != "float16"):
+            raise ValueError("dense corpus manifest does not match BGE-M3")
+        data = self.metadata_path / "senses.bin"
+        with data.open("rb") as source:
+            actual_hash = hashlib.file_digest(source, "sha256").hexdigest()
+        if actual_hash != manifest["index_sha256"]:
+            raise ValueError("dense corpus metadata checksum mismatch")
+        self.metadata_file = data.open("rb")
+        self.metadata_map = mmap.mmap(self.metadata_file.fileno(), 0, access=mmap.ACCESS_READ)
+        if self.metadata_map[:8] != b"MLMIDX01":
+            raise ValueError("invalid sense metadata")
+        self.sense_count = struct.unpack_from("<Q", self.metadata_map, 16)[0]
+        self.dimension = manifest["dimension"]
+        if self.sense_count != manifest["rows"]:
+            raise ValueError("sense count does not match dense corpus")
+        self.metadata_base = 56 + 8 * (self.sense_count + 1)
+        self.tokenizer = AutoTokenizer.from_pretrained(self.model_path, local_files_only=True)
+        self.model = AutoModel.from_pretrained(self.model_path, local_files_only=True).eval().to(self.device)
+        self.corpus = torch.empty((self.sense_count, self.dimension), dtype=torch.float16, device=self.device)
+        next_row = 0
+        for path in sorted((self.dense_path / "chunks").glob("*.npy")):
+            start, end = map(int, path.stem.split("_"))
+            values = np.load(path, mmap_mode="r")
+            if start != next_row or end <= start or values.shape != (end-start, self.dimension) or values.dtype != np.float16:
+                raise ValueError(f"invalid dense chunk {path.name}")
+            self.corpus[start:end] = torch.from_numpy(np.array(values)).to(self.device)
+            next_row = end
+        if next_row != self.sense_count:
+            raise ValueError("dense corpus chunks do not cover metadata")
+        torch.cuda.synchronize()
+        print(f"model=BAAI/bge-m3 revision={REVISION[:7]} adapter=none device=cuda senseCount={self.sense_count}", flush=True)
+
+    def metadata(self, row):
+        if row < 0 or row >= self.sense_count:
+            raise IndexError(row)
+        offset = self.metadata_base + struct.unpack_from("<Q", self.metadata_map, 56 + 8 * row)[0]
+        sense_id, *lengths = struct.unpack_from("<qIIII", self.metadata_map, offset)
+        position = offset + 24
+        strings = []
+        for length in lengths:
+            strings.append(self.metadata_map[position:position+length].decode("utf-8"))
+            position += length
+        return {"senseId": sense_id, "word": strings[0], "definition": strings[2], "wordType": strings[3]}
+
+    def encode(self, query):
+        inputs = self.tokenizer(query, return_tensors="pt", truncation=True, max_length=512)
+        inputs = {key: value.to(self.device) for key, value in inputs.items()}
+        with torch.inference_mode():
+            return torch.nn.functional.normalize(self.model(**inputs).last_hidden_state[:, 0], dim=1)
+
+    def search_senses(self, query):
+        started = time.perf_counter()
+        vector = self.encode(query)
+        torch.cuda.synchronize()
+        encoded = time.perf_counter()
+        # S7 evaluated a 426-query GEMM, 1,000-sense chunks and a
+        # top-4,000 merge. Repeat the current query to preserve its GPU
+        # arithmetic and tie behavior without loading other query data.
+        batch = vector.repeat(426, 1)
+        best = torch.full((4000,), -float("inf"), device=self.device)
+        ids = torch.zeros(4000, dtype=torch.int32, device=self.device)
+        with torch.inference_mode():
+            for start in range(0, self.sense_count, 1000):
+                values = torch.nn.functional.normalize(self.corpus[start:start+1000].float(), dim=1)
+                scores = batch @ values.T
+                score, index = torch.topk(scores[0], min(1000, len(values)))
+                combined = torch.cat((best, score))
+                rows = torch.cat((ids, index.to(torch.int32) + start))
+                best, order = torch.topk(combined, 4000)
+                ids = rows[order]
+        rows = ids.cpu().numpy()
+        scores = best.cpu().numpy()
+        searched = time.perf_counter()
+        return rows, scores, {"encode": (encoded-started)*1000, "search": (searched-encoded)*1000}
+
+    def search(self, query, limit=10):
+        started = time.perf_counter()
+        rows, scores, latency = self.search_senses(query)
+        seen = set()
+        results = []
+        for row, score in zip(rows, scores):
+            item = self.metadata(int(row))
+            if item["word"] in seen:
+                continue
+            seen.add(item["word"])
+            item.update(rank=len(results)+1, score=float(score))
+            results.append(item)
+            if len(results) == limit:
+                break
+        latency["total"] = (time.perf_counter()-started)*1000
+        return {"backend": "bge-m3-dense", "query": query, "results": results, "latencyMs": latency}
+
+    def close(self):
+        if self.metadata_map is not None: self.metadata_map.close()
+        if self.metadata_file is not None: self.metadata_file.close()
