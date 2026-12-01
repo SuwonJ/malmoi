@@ -222,12 +222,12 @@ int assign_player_cards(
         return 0;
     }
 
-    // 기존 카드 추첨 함수 재사용
-    draw_cards(
-        selected,
-        MALLANGI_CARD_COUNT,
-        (int)hintCount
-    );
+    // Similarity results are descending: sample one card from each rank third.
+    for(int i = 0; i < MALLANGI_CARD_COUNT; i++){
+        int begin = (int)(hintCount * i / MALLANGI_CARD_COUNT);
+        int end = (int)(hintCount * (i + 1) / MALLANGI_CARD_COUNT);
+        selected[i] = begin + rand() % (end - begin);
+    }
 
     // 단어가 저장 공간에 들어가는지 검사
     for(int i = 0; i < MALLANGI_CARD_COUNT; i++){
@@ -291,6 +291,17 @@ static int start_selected(
     if(status != MALMOI_OK) {
         return 0;
     }
+
+    // Exclude the answer and equivalent dictionary spellings from all hints.
+    size_t usable = 0;
+    for(size_t i = 0; i < hintCount; i++){
+        if(!hints[i].word || same_word(answer, hints[i].word)) continue;
+        int duplicate = 0;
+        for(size_t j = 0; j < usable; j++)
+            if(same_word(hints[j].word, hints[i].word)) duplicate = 1;
+        if(!duplicate) hints[usable++] = hints[i];
+    }
+    hintCount = usable;
 
     // 플레이어 카드 3장 지급
     if(!assign_player_cards(&newGame, hints, hintCount)) {

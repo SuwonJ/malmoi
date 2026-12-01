@@ -33,6 +33,15 @@
         "MALMOI_WITH_E5": "OFF",
         "MALMOI_WITH_PYTHON_SEARCH": "OFF"
       }
+    },
+    {
+      "name": "wsl-team",
+      "displayName": "WSL Ubuntu GCC: TF-IDF + Kiwi BM25",
+      "inherits": "team",
+      "binaryDir": "${sourceDir}/build/wsl-team",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "/usr/bin/gcc"
+      }
     }
   ],
   "buildPresets": [
@@ -47,6 +56,10 @@
     {
       "name": "team",
       "configurePreset": "team"
+    },
+    {
+      "name": "wsl-team",
+      "configurePreset": "wsl-team"
     }
   ]
 }

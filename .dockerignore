@@ -1,0 +1,12 @@
+.git
+.github
+.vscode
+build
+data/full/*.mlmchunk
+data/full.mlm
+games/mallangi/*.sqlite3*
+games/mallangi/__pycache__
+games/mallangi/*.backup*
+games/mallangi/*backup.*
+tests
+tools

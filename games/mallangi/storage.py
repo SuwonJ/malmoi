@@ -7,10 +7,10 @@ from pathlib import Path
 import sqlite3
 import time
 
-VERSION = 3
+VERSION = 4
 
 
-def save(path, engine, sessions, rooms):
+def save(path, engine, sessions, rooms, market=None):
     def game(handle, cards):
         return {'answer': engine.mallangi_saved_answer(handle).decode('utf-8'),
                 'has_sense':bool(engine.mallangi_saved_has_sense(handle)),
@@ -33,29 +33,30 @@ def save(path, engine, sessions, rooms):
             raise ValueError(state['error'])
         saved_rooms[code] = {
             'nextNumber': room['nextNumber'],
-            'bge_cards': room.get('bge_cards'),
+            'owner': room.get('owner'),
+            'shared': room.get('shared', []),
             'game': game(room['handle'], state['cards']),
         }
     payload = json.dumps({'version': VERSION, 'sessions': saved_sessions,
-                          'rooms': saved_rooms}, ensure_ascii=False, allow_nan=False)
+                          'rooms': saved_rooms, 'market': market}, ensure_ascii=False, allow_nan=False)
     # ponytail: bounded 64-session snapshot; use per-session rows if throughput grows.
     path = Path(path)
     with closing(sqlite3.connect(path, timeout=5)) as database, database:
+        os.chmod(path, 0o600)
         database.execute('CREATE TABLE IF NOT EXISTS snapshot (id INTEGER PRIMARY KEY CHECK(id=1), payload TEXT NOT NULL)')
         database.execute('INSERT OR REPLACE INTO snapshot VALUES (1, ?)', (payload,))
-    os.chmod(path, 0o600)
 
 
-def load(path, engine, ttl, max_sessions, max_players):
+def load(path, engine, ttl, max_sessions, max_players, with_market=False):
     path = Path(path)
     if not path.exists():
-        return {}, {}
+        return ({}, {}, None) if with_market else ({}, {})
     with closing(sqlite3.connect(path, timeout=5)) as database, database:
         row = database.execute('SELECT payload FROM snapshot WHERE id=1').fetchone()
     if row is None:
         raise ValueError('Saved game snapshot is missing; preserve the file and investigate.')
     data = json.loads(row[0])
-    if data.get('version') != VERSION:
+    if data.get('version') not in (3, VERSION):
         raise ValueError('Unsupported saved game version or score model; preserve the old snapshot and start a separate new game')
     if len(data['sessions']) > max_sessions or len(data['rooms']) > max_sessions:
         raise ValueError('Saved game capacity exceeded')
@@ -114,13 +115,11 @@ def load(path, engine, ttl, max_sessions, max_players):
             if len(members) > max_players:
                 raise ValueError('Saved room capacity exceeded')
             handle = restore(saved['game'])
-            if any(engine.mallangi_saved_answer(sessions[token]['handle']).decode('utf-8') != saved['game']['answer'] or bool(engine.mallangi_saved_has_sense(sessions[token]['handle'])) != saved['game']['has_sense'] or int(engine.mallangi_saved_sense_id(sessions[token]['handle'])) != saved['game']['sense_id'] for token in members):
-                raise ValueError('Saved room answer mismatch')
-            rooms[code] = {'handle': handle, 'members': members, 'nextNumber': saved['nextNumber'],
-                           'bge_cards': saved.get('bge_cards')}
+            # A persistent room spans dates; each member keeps their own daily game.
+            rooms[code] = {'handle': handle, 'members': members, 'nextNumber': saved['nextNumber'], 'owner': saved.get('owner'), 'shared': saved.get('shared', [])}
         if any(session.get('room') and session['room'] not in rooms for session in sessions.values()):
             raise ValueError('Saved room reference is missing')
-        return sessions, rooms
+        return (sessions, rooms, data.get('market')) if with_market else (sessions, rooms)
     except BaseException:
         for handle in allocated:
             engine.mallangi_destroy(handle)
