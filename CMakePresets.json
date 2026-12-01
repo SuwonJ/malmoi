@@ -30,7 +30,8 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "MALMOI_WITH_NATIVE_INDEX": "ON",
-        "MALMOI_WITH_E5": "OFF"
+        "MALMOI_WITH_E5": "OFF",
+        "MALMOI_WITH_PYTHON_SEARCH": "OFF"
       }
     }
   ],

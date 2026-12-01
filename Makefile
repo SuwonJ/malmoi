@@ -13,6 +13,13 @@ EXAMPLE_LDFLAGS = -municode
 endif
 SOURCES = src/vecdb.c src/malmoi.c src/internal/search_backend.c src/internal/lexical.c
 OBJECTS = $(BUILD_DIR)/vecdb.o $(BUILD_DIR)/malmoi.o $(BUILD_DIR)/search_backend.o $(BUILD_DIR)/lexical.o $(BUILD_DIR)/bridge.o $(BUILD_DIR)/refine.o
+
+ifeq ($(PYTHON_SEARCH),1)
+CPPFLAGS += -DMALMOI_WITH_PYTHON_SEARCH
+CFLAGS += -pthread
+LDLIBS += -pthread
+OBJECTS += $(BUILD_DIR)/python_search.o
+endif
 ifeq ($(NATIVE_INDEX),1)
 CPPFLAGS += -DMALMOI_WITH_NATIVE_INDEX -I$(KIWI_ROOT)/include
 CFLAGS += -pthread
@@ -97,6 +104,18 @@ $(BUILD_DIR)/test_refine$(EXEEXT): tests/test_refine.c $(BUILD_DIR)/libmalmoi.a
 .PHONY: refine-test
 refine-test: $(BUILD_DIR)/test_refine$(EXEEXT)
 	$(BUILD_DIR)/test_refine$(EXEEXT)
+
+$(BUILD_DIR)/python_search.o: src/internal/python_search.c src/internal/python_search.h $(HEADERS) | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/test_python_search$(EXEEXT): tests/test_python_search.c $(BUILD_DIR)/libmalmoi.a
+	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(BUILD_DIR)/libmalmoi.a $(LDFLAGS) $(LDLIBS) -o $@
+.PHONY: python-search-test
+python-search-test: $(BUILD_DIR)/test_python_search$(EXEEXT)
+	MALMOI_DATA=tests/fixtures/small.mlm MALMOI_PYTHON_EXECUTABLE=$(PYTHON3) MALMOI_PYTHON_WORKER=$(CURDIR)/tests/python_worker_stub.py $(BUILD_DIR)/test_python_search$(EXEEXT)
+
+$(BUILD_DIR)/test_python_search_live$(EXEEXT): tests/test_python_search_live.c $(BUILD_DIR)/libmalmoi.a
+	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(BUILD_DIR)/libmalmoi.a $(LDFLAGS) $(LDLIBS) -o $@
 
 $(BUILD_DIR)/native_lexical.o: src/internal/native_lexical.c src/internal/native_lexical.h $(HEADERS) | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@

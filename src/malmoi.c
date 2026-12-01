@@ -3,6 +3,9 @@
 #endif
 #include "malmoi.h"
 #include "internal/search_backend.h"
+#ifdef MALMOI_WITH_PYTHON_SEARCH
+#include "internal/python_search.h"
+#endif
 #ifdef MALMOI_WITH_NATIVE_INDEX
 #include "internal/native_lexical.h"
 #endif
@@ -29,6 +32,10 @@ struct Malmoi {
     int semantic;
 #ifdef MALMOI_WITH_NATIVE_INDEX
     MalmoiNative *native_index;
+#endif
+#ifdef MALMOI_WITH_PYTHON_SEARCH
+    MalmoiPython *python_search;
+    int python_fallback;
 #endif
 #ifdef MALMOI_WITH_E5
     MalmoiE5 *encoder;
@@ -144,6 +151,9 @@ void malmoi_close(Malmoi *m) {
 #ifdef MALMOI_WITH_NATIVE_INDEX
         malmoi_native_close(m->native_index);
 #endif
+#ifdef MALMOI_WITH_PYTHON_SEARCH
+        malmoi_python_close(m->python_search);
+#endif
         malmoi_search_close(m->search);
 #ifdef MALMOI_WITH_E5
         malmoi_e5_close(m->encoder);
@@ -163,7 +173,7 @@ int malmoi_open(Malmoi **out) {
 #endif
     if (!out) return MALMOI_ARGUMENT;
     *out=NULL;
-    if (backend && backend[0] && strcmp(backend,"native") && strcmp(backend,"native-index")) return MALMOI_CONFIG;
+    if (backend && backend[0] && strcmp(backend,"native") && strcmp(backend,"python") && strcmp(backend,"native-index")) return MALMOI_CONFIG;
     if (backend && backend[0] && strcmp(backend,"native") && model && model[0]) return MALMOI_CONFIG;
     path=database_path();if (!path) return MALMOI_MEMORY;
     m=(Malmoi *)calloc(1,sizeof(*m));
@@ -180,6 +190,15 @@ int malmoi_open(Malmoi **out) {
 #endif
     }
     if (!rc && m->db) rc=malmoi_search_open(&m->search,m->db,m->semantic ? &encoder : NULL);
+    if (!rc && backend && !strcmp(backend,"python")) {
+#ifdef MALMOI_WITH_PYTHON_SEARCH
+        const char *fallback=getenv("MALMOI_PYTHON_FALLBACK");
+        m->python_fallback=fallback && !strcmp(fallback,"1");
+        rc=malmoi_python_open(&m->python_search,m->db);
+#else
+        rc=MALMOI_UNSUPPORTED;
+#endif
+    }
     if (!rc && backend && !strcmp(backend,"native-index")) {
 #ifdef MALMOI_WITH_NATIVE_INDEX
         const char *index_dir=getenv("MALMOI_NATIVE_INDEX"),*model_dir=getenv("MALMOI_KIWI_MODEL");
@@ -213,6 +232,16 @@ int malmoi_search(const Malmoi *m,const char *text,MalmoiResult *out,size_t k,si
             out[i].score=hits[i].score;
         }
         *count=n;return MALMOI_OK;
+    }
+#endif
+#ifdef MALMOI_WITH_PYTHON_SEARCH
+    if (m && m->python_search) {
+        int rc=malmoi_python_search(m->python_search,text,out,k,count);
+        if (rc && m->python_fallback && rc!=MALMOI_ARGUMENT && rc!=MALMOI_LIMIT) {
+            fprintf(stderr,"malmoi: Python search failed (%s); using native fallback\n",malmoi_error_string(rc));
+            return malmoi_search_definitions(m->search,text,out,k,count);
+        }
+        return rc;
     }
 #endif
     if (m && m->semantic) return malmoi_search_text(m->search,text,out,k,count);
@@ -265,6 +294,9 @@ const char *malmoi_search_mode(const Malmoi *m) {
     if (!m) return NULL;
 #ifdef MALMOI_WITH_NATIVE_INDEX
     if (m->native_index) return "native-index";
+#endif
+#ifdef MALMOI_WITH_PYTHON_SEARCH
+    if (m->python_search) return "python-lexical";
 #endif
     return m->semantic ? "e5-semantic" : "lexical";
 }

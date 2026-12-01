@@ -36,7 +36,8 @@ enum MalmoiStatus {
  * Explicit model configuration errors never silently fall back to lexical.
  * Open once and reuse; close after all calls. Failure clears *out.
  * Dataset replacement takes effect on the next open, without caller changes.
- * Concurrent read calls are allowed; close must not race with calls. */
+ * Concurrent read calls are allowed; close must not race with calls.
+ * With optional Python search, requests are serialized per engine. */
 MALMOI_API int malmoi_open(Malmoi **out);
 MALMOI_API void malmoi_close(Malmoi *engine);
 /* Read-only strings owned by engine; NULL for a NULL engine. The data path
@@ -65,6 +66,7 @@ MALMOI_API int malmoi_word_at(const Malmoi *engine, size_t index, MalmoiWord *ou
  * Returned strings belong to engine, valid until malmoi_close.
  * Native reverse ordering is by sense fusion, then word deduplication;
  * word_id refers to the whole-index catalog (not the source sense ID).
+ * Python IPC mode is capped at 100 hits.
  * k=0/out=NULL is allowed. Text is limited to 8192 UTF-8 bytes. */
 MALMOI_API int malmoi_search(const Malmoi *engine,const char *text,
                             MalmoiResult *out,size_t k,size_t *count);

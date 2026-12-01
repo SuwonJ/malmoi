@@ -26,7 +26,7 @@ cmake --build build/team --target malmoi_cli
 `team` 프리셋은 Ninja를 사용합니다. Ninja 없이 시스템 기본 생성기를 쓰려면 새 빌드 경로에서 다음처럼 같은 옵션을 명시합니다.
 
 ```bash
-cmake -S . -B build/team-default -DMALMOI_WITH_NATIVE_INDEX=ON -DMALMOI_WITH_E5=OFF
+cmake -S . -B build/team-default -DMALMOI_WITH_NATIVE_INDEX=ON -DMALMOI_WITH_E5=OFF -DMALMOI_WITH_PYTHON_SEARCH=OFF
 cmake --build build/team-default --config Release
 ```
 
@@ -97,7 +97,7 @@ cmake --build build/e5 --target malmoi_cli
 
 ### 역검색과 유사어의 실행 경로 확인
 
-`team` 프리셋은 기존 캐시 값에 관계없이 `MALMOI_WITH_NATIVE_INDEX=ON`, E5는 OFF로 지정합니다. 기본 실행 파일은 `build/team/malmoi`(Windows: `malmoi.exe`)입니다. 기존 `build/*` 실행 파일은 자동 교체되지 않습니다. CMake에서 OFF 경고가 나오면 기존 캐시가 남은 빌드입니다.
+`team` 프리셋은 기존 캐시 값에 관계없이 `MALMOI_WITH_NATIVE_INDEX=ON`, E5·Python IPC는 OFF로 지정합니다. 기본 실행 파일은 `build/team/malmoi`(Windows: `malmoi.exe`)입니다. 기존 `build/*` 실행 파일은 자동 교체되지 않습니다. CMake에서 OFF 경고가 나오면 기존 캐시가 남은 빌드입니다.
 
 메뉴 1 및 CLI `query`는 `malmoi_search`로, 메뉴 2 및 CLI `word`는 `malmoi_similar`로 연결됩니다. 기본 모드에서 `--status`는 `reverse_backend=native-index`, `similar_backend=definition-tfidf-bm25`입니다. `malmoi_similarity`·열거·말랑이·워드브릿지·2인 게임도 같은 전체 사전 인덱스를 사용합니다. 레거시 모드만 `stored-vectors`를 표시합니다.
 
@@ -110,7 +110,7 @@ cmake --build build/e5 --target malmoi_cli
 | 네이티브 OFF 빌드, native-index 선택 | 미지원 오류 |
 | team, MALMOI_MODEL 지정 | E5 미포함으로 설정 오류 |
 
-인덱스·모델 누락/손상/버전 불일치 시 시작 오류와 경로를 stderr에 표시하고 종료합니다. 구형 검색기로 자동 전환하지 않습니다. `MALMOI_NATIVE_INDEX`, `MALMOI_KIWI_MODEL`은 명시적 경로 재지정용입니다.
+인덱스·모델 누락/손상/버전 불일치 시 시작 오류와 경로를 stderr에 표시하고 종료합니다. 구형 검색기로 자동 전환하지 않습니다. `MALMOI_NATIVE_INDEX`, `MALMOI_KIWI_MODEL`은 명시적 경로 재지정용입니다. 기존 로컬 Python IPC 옵션은 team 프리셋에서 비활성화됩니다.
 
 ### 전체 API 검증
 
