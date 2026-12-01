@@ -389,3 +389,213 @@ window.addEventListener("hashchange", () => {
   window.scrollTo(0, 0);
 });
 showView();
+
+
+function initD2Prototype() {
+  if (new URLSearchParams(location.search).get("concept") !== "d2") return;
+
+  document.body.classList.add("concept-d2");
+  const prototype = document.querySelector("[data-d2-prototype]");
+  prototype.hidden = false;
+
+  const form = prototype.querySelector(".d2-query-form");
+  const field = form.elements.text;
+  const button = form.querySelector("button");
+  const state = prototype.querySelector(".d2-enter-hint");
+  const results = prototype.querySelector(".d2-results");
+  const count = prototype.querySelector(".d2-result-count");
+  const seekWindow = prototype.querySelector(".d2-seek-window");
+  const seekTrack = prototype.querySelector(".d2-seek-track");
+  const range = prototype.querySelector(".d2-range");
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const seekEntries = [
+    ["감·돌다", "마음이나 생각이 어떤 데로 되돌아가다."],
+    ["감·싸다", "둘러서 가리거나 보호하다."],
+    ["감·추다", "보이지 않게 숨기거나 드러내지 않다."],
+    ["갈·무리", "일을 마무르거나 정돈하는 처리."],
+    ["고·르다", "여럿 가운데서 필요한 것을 골라내다."],
+    ["다·독이다", "남의 마음을 어루만져 진정시키다."],
+    ["매·만지다", "손질하여 모양이나 상태를 바로잡다."],
+    ["바·로잡다", "그릇되거나 흐트러진 것을 바르게 고치다."],
+    ["수·습하다", "흩어진 상태를 거두어 정돈하다."],
+    ["정·돈하다", "어지러운 것을 가지런히 바로잡다."],
+    ["정·리하다", "흐트러진 것을 질서 있게 바로잡다."],
+    ["진·정하다", "들뜨거나 격한 마음을 가라앉히다."],
+    ["추·스르다", "흩어진 일이나 마음을 수습하여 바로잡다."],
+    ["추·리다", "섞여 있는 것에서 필요한 것을 골라내다."],
+    ["차·분하다", "마음이나 태도가 가라앉아 조용하다."],
+    ["갈·피", "일이나 생각의 갈래나 방향을 가늠할 수 있는 실마리."],
+  ];
+  const ranges = ["가 — 갈", "감 — 갑", "다 — 말", "바 — 사", "수 — 정", "차 — 추"];
+  let seekIndex = 0;
+  let seekTimer = null;
+  let seeking = false;
+
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+  function seekLine(word, definition, extra = "") {
+    const line = element("div", "d2-seek-line" + extra);
+    const strong = element("b", "", word);
+    line.append(strong, "  " + definition);
+    return line;
+  }
+
+  function populateSeek(start, queryText = "") {
+    const nodes = [];
+    if (queryText) nodes.push(seekLine("검색", "“" + queryText + "”", " is-query"));
+    for (let offset = 0; nodes.length < 4; offset++) {
+      const entry = seekEntries[(start + offset) % seekEntries.length];
+      nodes.push(seekLine(entry[0], entry[1], nodes.length === 1 ? " is-current" : ""));
+    }
+    seekTrack.replaceChildren(...nodes);
+  }
+
+  function cycleSeek() {
+    if (!seeking || reducedMotion) return;
+    seekTrack.style.transition = "transform 92ms cubic-bezier(.32,.72,.22,1)";
+    seekTrack.style.transform = "translateY(-38px)";
+    seekTimer = setTimeout(() => {
+      if (!seeking) return;
+      seekIndex = (seekIndex + 1 + Math.floor(Math.random() * 3)) % seekEntries.length;
+      range.textContent = ranges[Math.floor(Math.random() * ranges.length)];
+      seekTrack.style.transition = "none";
+      seekTrack.style.transform = "translateY(0)";
+      populateSeek(seekIndex);
+      requestAnimationFrame(() => {
+        seekTimer = setTimeout(cycleSeek, 18 + Math.floor(Math.random() * 42));
+      });
+    }, 92);
+  }
+
+  function beginSeek(queryText) {
+    seeking = true;
+    clearTimeout(seekTimer);
+    seekWindow.hidden = false;
+    seekWindow.classList.remove("is-resolved");
+    range.textContent = "가 — 갈";
+    seekIndex = Math.floor(Math.random() * seekEntries.length);
+    seekTrack.style.transition = "none";
+    seekTrack.style.transform = "translateY(0)";
+    populateSeek(seekIndex, queryText);
+
+    if (reducedMotion) {
+      state.textContent = "사전에서 찾는 중…";
+      return;
+    }
+
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      seekTrack.style.transition = "transform 140ms cubic-bezier(.16,.8,.28,1)";
+      seekTrack.style.transform = "translateY(-38px)";
+      seekTimer = setTimeout(() => {
+        seekTrack.style.transition = "none";
+        seekTrack.style.transform = "translateY(0)";
+        populateSeek(seekIndex + 1);
+        cycleSeek();
+      }, 140);
+    }));
+  }
+
+  function settleSeek(item) {
+    seeking = false;
+    clearTimeout(seekTimer);
+    range.textContent = item.word ? item.word.slice(0, 1) + " — " + item.word.slice(-1) : "가 — 갈";
+    seekTrack.style.transition = "none";
+    seekTrack.style.transform = "translateY(0)";
+
+    const first = seekEntries[(seekIndex + seekEntries.length - 1) % seekEntries.length];
+    const last = seekEntries[(seekIndex + 1) % seekEntries.length];
+    seekTrack.replaceChildren(
+      seekLine(first[0], first[1]),
+      seekLine(item.word, item.definition || "뜻풀이를 불러왔습니다.", " is-current"),
+      seekLine(last[0], last[1]),
+      seekLine(seekEntries[(seekIndex + 2) % seekEntries.length][0], seekEntries[(seekIndex + 2) % seekEntries.length][1])
+    );
+    seekWindow.classList.add("is-resolved");
+  }
+
+  function selectResult(li, item) {
+    for (const row of results.children) row.classList.toggle("is-selected", row === li);
+    settleSeek(item);
+  }
+
+  function renderResults(items) {
+    results.replaceChildren();
+    const shown = items.slice(0, 5);
+    count.textContent = String(shown.length).padStart(2, "0");
+
+    for (const [index, item] of shown.entries()) {
+      const li = element("li", "d2-result");
+      li.style.setProperty("--d2-delay", (index * 70) + "ms");
+      const number = element("span", "d2-result-rank", rank(index));
+      const hit = element("button", "d2-result-hit");
+      hit.type = "button";
+      const word = element("span", "d2-result-word", item.word);
+      const definition = element("span", "d2-result-definition", item.definition || "");
+      const metric = element("span", "d2-result-score",
+        Number.isFinite(item.score) ? "검색 점수 " + score(item.score) : "");
+      hit.append(word, definition, metric);
+      li.append(number, hit);
+      hit.addEventListener("click", () => selectResult(li, item));
+      results.append(li);
+    }
+
+    requestAnimationFrame(() => {
+      for (const li of results.children) li.classList.add("is-visible");
+      if (results.firstElementChild && shown[0]) {
+        results.firstElementChild.classList.add("is-selected");
+      }
+    });
+    return shown;
+  }
+
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const text = field.value.trim();
+    if (!text || button.disabled) return;
+
+    button.disabled = true;
+    field.readOnly = true;
+    button.textContent = "찾는 중 ···";
+    state.textContent = "사전 안을 훑는 중";
+    results.classList.add("is-searching");
+    beginSeek(text);
+
+    try {
+      const [response] = await Promise.all([
+        request("search", { text }),
+        wait(reducedMotion ? 0 : 900),
+      ]);
+      const shown = renderResults(response.results ?? []);
+      results.classList.remove("is-searching");
+
+      if (shown.length) {
+        settleSeek(shown[0]);
+        button.textContent = "찾았습니다";
+        state.textContent = "Enter ↵";
+        setTimeout(() => {
+          if (!button.disabled) button.textContent = "찾기 ↗";
+        }, 650);
+      } else {
+        seeking = false;
+        clearTimeout(seekTimer);
+        seekWindow.hidden = true;
+        count.textContent = "00";
+        button.textContent = "결과 없음";
+        state.textContent = "다른 설명을 입력해 보세요";
+      }
+    } catch (error) {
+      seeking = false;
+      clearTimeout(seekTimer);
+      seekWindow.hidden = true;
+      results.classList.remove("is-searching");
+      button.textContent = "다시 찾기 ↗";
+      state.textContent = errorDetail(error);
+    } finally {
+      button.disabled = false;
+      field.readOnly = false;
+    }
+  });
+}
+
+initD2Prototype();
