@@ -3,10 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="only light">
+    <meta name="theme-color" content="#f6f2e9">
     <title>말랑이 | 오늘의 단어 게임</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2038%2038%22%20fill%3D%22%23773d30%22%3E%3Cg%20transform%3D%22translate%280%2010%29%22%3E%3Crect%20x%3D%221%22%20y%3D%224%22%20width%3D%2210%22%20height%3D%2210%22%2F%3E%3Crect%20x%3D%2214%22%20y%3D%224%22%20width%3D%2210%22%20height%3D%2210%22%2F%3E%3Ccircle%20cx%3D%2232%22%20cy%3D%229%22%20r%3D%225%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E">
 
     <style>
         :root {
+            color-scheme: only light;
+            background-color: #f6f2e9;
             --background: #f6f2e9;
             --surface: #fffefb;
             --ink: #21362d;
@@ -29,6 +34,7 @@
 
         body {
             min-width: 320px;
+            min-height: 100vh;
             margin: 0;
             background:
                 radial-gradient(circle at top right, #efe4c9 0, transparent 28rem),
@@ -70,28 +76,11 @@
         }
 
         .brand-mark {
-            width: 40px;
-            height: 40px;
-            border-radius: 12px;
-            background: var(--ink);
-            color: #f4dfb3;
-            display: grid;
-            place-items: center;
-            font-size: 23px;
-            font-weight: 800;
-        }
-
-        .brand-name {
-            font-size: 21px;
-            font-weight: 800;
-            letter-spacing: -1px;
-        }
-
-        .brand-sub {
-            margin-top: 2px;
-            color: var(--muted);
-            font-size: 10px;
-            letter-spacing: 0.08em;
+            display: block;
+            flex: none;
+            width: 38px;
+            height: 18px;
+            color: var(--ink);
         }
 
         .demo-badge,
@@ -506,15 +495,6 @@
                 padding: 12px 18px;
             }
 
-            .brand-mark {
-                width: 36px;
-                height: 36px;
-            }
-
-            .brand-sub {
-                display: none;
-            }
-
             .demo-badge {
                 padding: 7px 9px;
                 font-size: 10px;
@@ -576,12 +556,8 @@
 <body>
     <header class="header">
         <div class="header-inner">
-            <div class="brand">
-                <div class="brand-mark" aria-hidden="true">ㅁ</div>
-                <div>
-                    <div class="brand-name">말랑이</div>
-                    <div class="brand-sub">MALMOI WORD GAME</div>
-                </div>
+            <div class="brand" role="img" aria-label="말랑이">
+                <svg class="brand-mark" viewBox="0 0 38 18" fill="currentColor" aria-hidden="true"><rect x="1" y="4" width="10" height="10"/><rect x="14" y="4" width="10" height="10"/><circle cx="32" cy="9" r="5"/></svg>
             </div>
             <span class="demo-badge">DEMO VERSION</span>
         </div>

@@ -13,7 +13,7 @@
 }
 
 :root {
-  color-scheme: light;
+  color-scheme: only light;
   --primary: #763d33;
   --action: #582b25;
   --ink: #302622;
@@ -32,12 +32,17 @@
   --ui: "Inter", var(--body);
   font-family: var(--body);
   color: var(--ink);
-  background: var(--paper-background) fixed;
+  background-color: #f6ecdf;
 }
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; min-height: 100vh; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  background-color: #f6ecdf;
+  background-image: var(--paper-background);
+}
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: default; opacity: .48; }
@@ -84,24 +89,11 @@ nav a[aria-current] { background: var(--primary); color: var(--paper); }
   white-space: nowrap;
 }
 .logo {
-  position: relative;
+  display: block;
   flex: none;
-  width: 59px;
-  height: 74px;
-  margin-inline-end: -17px;
-  scale: .72;
-  transform-origin: left center;
+  width: 38px;
+  height: 18px;
 }
-.logo::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto;
-  height: 29px;
-  border-radius: 18px;
-  background: var(--primary);
-}
-.logo img { position: absolute; top: 14.5px; left: 0; max-width: none; transform: rotate(90deg); }
-.logo img + img { transform: none; }
 
 .query {
   width: 100%;
