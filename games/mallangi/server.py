@@ -1,5 +1,8 @@
 """Local room prototype. All C calls remain serial."""
 import ctypes
+from functools import lru_cache
+import http.client
+import math
 import json
 import os
 import ipaddress
@@ -94,11 +97,56 @@ def expire_sessions():
             engine.mallangi_destroy(sessions.pop(token)['handle'])
 
 
+class ModelUnavailable(Exception):
+    pass
+
+
+def bge_request(path, data):
+    port = int(os.environ.get("MALMOI_BGE_PORT", "8010"))
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=15)
+    try:
+        payload = json.dumps(data).encode()
+        connection.request("POST", path, payload, {"Content-Type": "application/json"})
+        response = connection.getresponse()
+        if response.status != 200:
+            raise ModelUnavailable()
+        return json.loads(response.read(4097))
+    except (OSError, http.client.HTTPException, ValueError, TypeError, KeyError) as error:
+        raise ModelUnavailable() from error
+    finally:
+        connection.close()
+
+
+@lru_cache(maxsize=4096)
+def bge_score(answer, word):
+    score = bge_request("/similarity", {"words": [answer, word]}).get("score")
+    if type(score) not in (float, int) or not math.isfinite(score) or not -1 <= score <= 1:
+        raise ModelUnavailable()
+    return score
+
+
+def bge_cards(handle):
+    answer = engine.mallangi_saved_answer(handle).decode("utf-8")
+    sense = engine.mallangi_saved_sense_id(handle) if engine.mallangi_saved_has_sense(handle) else None
+    cards = bge_request("/hints", {"answer": answer, "senseId": sense}).get("cards")
+    if not isinstance(cards, list) or len(cards) != 3:
+        raise ModelUnavailable()
+    return cards
+
+
 def session_view(token, status=None):
     session = sessions[token]
     state = dict(session['state'])
+    answer = engine.mallangi_saved_answer(session["handle"]).decode("utf-8")
+    state["cards"] = session.get("bge_cards") or [
+        {**card, "score": bge_score(answer, card["word"])} for card in state["cards"]
+    ]
+    history = [{**item, "score": 1.0 if item["status"] == "correct"
+                else bge_score(answer, item["word"])} for item in session["history"]]
+    if state["status"] == "wrong":
+        state["score"] = history[-1]["score"]
     state.update(sessionId=token, roomCode=session.get('room'),
-                 name=session.get('name', ''), history=list(session['history']))
+                 name=session.get('name', ''), history=history)
     if status is not None:
         state['status'] = status
     return state
@@ -245,6 +293,10 @@ class Handler(BaseHTTPRequestHandler):
                 token = secrets.token_urlsafe(32)
                 sessions[token] = {'handle': handle, 'touched': time.time()}
             session = sessions[token]
+            if guess is not None:
+                answer = engine.mallangi_saved_answer(session["handle"]).decode("utf-8")
+                if guess.decode("utf-8") != answer:
+                    bge_score(answer, guess.decode("utf-8"))
             new_room = None
             if self.path == '/api/rooms/create':
                 template = engine.mallangi_create()
@@ -260,17 +312,41 @@ class Handler(BaseHTTPRequestHandler):
                 while code in rooms:
                     code = ''.join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(6))
                 new_room = {'handle': template, 'members': set(), 'nextNumber': 1}
+            handle = session["handle"]
+            if guess is None:
+                handle = engine.mallangi_create()
+                if not handle:
+                    if new_room is not None:
+                        engine.mallangi_destroy(new_room["handle"])
+                    self.reply(500, {"error": "게임 생성에 실패했습니다."})
+                    return
             if code is not None:
                 room = new_room if new_room is not None else rooms[code]
-                result = json.loads(engine.mallangi_join(session['handle'], room['handle']))
+                result = json.loads(engine.mallangi_join(handle, room["handle"]))
             else:
-                result = json.loads(engine.mallangi_request(session['handle'], guess))
+                result = json.loads(engine.mallangi_request(handle, guess))
             if 'error' in result:
+                if guess is None:
+                    engine.mallangi_destroy(handle)
                 if new_room is not None:
                     engine.mallangi_destroy(new_room['handle'])
                 self.reply(500, result)
                 return
             if guess is None:
+                try:
+                    cards = room.get("bge_cards") if code is not None and new_room is None else bge_cards(handle)
+                except ModelUnavailable:
+                    engine.mallangi_destroy(handle)
+                    if new_room is not None:
+                        engine.mallangi_destroy(new_room["handle"])
+                    if "state" not in session:
+                        engine.mallangi_destroy(sessions.pop(token)["handle"])
+                    raise
+                engine.mallangi_destroy(session["handle"])
+                session["handle"] = handle
+                session["bge_cards"] = cards
+                if new_room is not None:
+                    new_room["bge_cards"] = cards
                 session['history'] = []
                 leave_room(token)
                 if code is not None:
@@ -301,6 +377,8 @@ class Handler(BaseHTTPRequestHandler):
                 'attemptsUsed': MAX_ATTEMPTS - result['remaining'] + int(result['won']),
             }
             self.reply(200, session_view(token))
+        except ModelUnavailable:
+            self.reply(503, {'error': 'BGE 유사도 서버에 연결할 수 없습니다. 잠시 후 다시 시도해주세요.'})
         except (ValueError, UnicodeError) as error:
             self.reply(400, {'error': str(error)})
 

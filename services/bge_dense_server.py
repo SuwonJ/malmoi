@@ -32,7 +32,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(404, {"error": "not found"})
 
     def do_POST(self):
-        if self.path != "/search":
+        if self.path not in ("/search", "/similarity", "/hints"):
             self.reply(404, {"error": "not found"})
             return
         try:
@@ -43,6 +43,22 @@ class Handler(BaseHTTPRequestHandler):
                               parse_constant=lambda _: (_ for _ in ()).throw(ValueError("invalid JSON")))
             if not isinstance(data, dict):
                 raise ValueError("expected object")
+            if self.path == "/hints":
+                answer, sense_id = data.get("answer"), data.get("senseId")
+                if (not isinstance(answer, str) or not answer.strip() or "\0" in answer
+                        or len(answer.encode("utf-8")) > 63
+                        or (sense_id is not None and type(sense_id) is not int)):
+                    raise ValueError("invalid hint input")
+                self.reply(200, {"cards": self.server.backend.hints(answer, sense_id)})
+                return
+            if self.path == "/similarity":
+                words = data.get("words")
+                if (not isinstance(words, list) or len(words) != 2
+                        or any(not isinstance(word, str) or not word.strip()
+                               or "\0" in word or len(word.encode("utf-8")) > 8192 for word in words)):
+                    raise ValueError("invalid similarity input")
+                self.reply(200, {"score": self.server.backend.similarity(*words)})
+                return
             query = data.get("query")
             if not isinstance(query, str) or not query.strip() or "\0" in query:
                 raise ValueError("query must be a non-empty string")
@@ -54,6 +70,10 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("limit must be an integer from 1 to 20")
         except (ValueError, UnicodeError, TimeoutError, RecursionError):
             self.reply(400, {"error": "invalid request"})
+            return
+        except Exception:
+            logging.exception("similarity failed")
+            self.reply(500, {"error": "similarity failed"})
             return
         try:
             self.reply(200, self.server.backend.search(query, limit))

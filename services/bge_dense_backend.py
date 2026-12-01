@@ -1,4 +1,5 @@
 """Persistent, original BGE-M3 dense search over the S7 corpus."""
+from functools import lru_cache
 import hashlib
 import json
 import mmap
@@ -126,6 +127,41 @@ class DenseBackend:
                 break
         latency["total"] = (time.perf_counter()-started)*1000
         return {"backend": "bge-m3-dense", "query": query, "results": results, "latencyMs": latency}
+
+    @lru_cache(maxsize=256)
+    def hints(self, answer, sense_id):
+        if not hasattr(self, "sense_rows"):
+            offsets = np.frombuffer(self.metadata_map, dtype="<u8", count=self.sense_count, offset=56)
+            positions = offsets.astype(np.intp) + self.metadata_base
+            raw = np.frombuffer(self.metadata_map, dtype=np.uint8)
+            ids = raw[positions[:, None] + np.arange(8)].copy().view("<i8").ravel()
+            self.sense_rows = {int(value): row for row, value in enumerate(ids)}
+        row = self.sense_rows.get(sense_id)
+        meaning = self.metadata(row) if row is not None else None
+        query = meaning["definition"] if meaning else answer
+        def key(word):
+            return "".join(char for char in word.casefold() if char.isalnum())
+        seen = {key(answer), key(meaning["word"]) if meaning else key(answer)}
+        candidates = []
+        for item in self.search(query, 20)["results"]:
+            word = item["word"]
+            canonical = key(word)
+            if not canonical or canonical in seen or len(word.encode("utf-8")) > 63:
+                continue
+            seen.add(canonical)
+            candidates.append({"word": word, "score": self.similarity(answer, word)})
+        candidates.sort(key=lambda item: item["score"], reverse=True)
+        if len(candidates) < 3:
+            return []
+        return [candidates[0], candidates[len(candidates) // 2], candidates[-1]]
+
+    @lru_cache(maxsize=1024)
+    def word_vector(self, text):
+        return self.encode(text).cpu()
+
+    def similarity(self, left, right):
+        score = float((self.word_vector(left) * self.word_vector(right)).sum())
+        return max(-1.0, min(1.0, score))
 
     def close(self):
         if self.metadata_map is not None: self.metadata_map.close()

@@ -107,8 +107,8 @@ class Engine:
         self.apply = self.bind("malmoi_web_apply", handle, CHAR, CHAR, CHAR,
                                P(SIZE), SIZE, P(C.c_char), SIZE)
         self.check(self.open(C.byref(self.handle)))
-        print(f"reverse_backend={decode(self.mode(self.handle))}", flush=True)
-        print("similar_backend=definition-tfidf-bm25", flush=True)
+        print(f"native_backend={decode(self.mode(self.handle))}", flush=True)
+        print("semantic_backend=bge-m3-dense", flush=True)
 
     def bind(self, name, *args, returns=C.c_int):
         function = getattr(self.lib, name)
@@ -169,18 +169,48 @@ class API:
         finally:
             connection.close()
 
+    def meanings_for(self, word):
+        count = SIZE()
+        status = self.engine.sense_count(self.engine.handle, word, C.byref(count))
+        if status == NOT_FOUND:
+            return []
+        self.engine.check(status)
+        return self.engine.list(self.engine.meanings, Meaning, count.value, word)
+
     def similar(self, data):
         word = utf8(data, "word", TEXT_LIMIT, trim=True)
-        rows = self.engine.list(self.engine.similar, Result, RESULT_LIMIT, word, empty=(NOT_FOUND,))
-        return {"results": [{"word": decode(row.word), "score": row.score} for row in rows]}
+        meanings = self.meanings_for(word)
+        if not meanings:
+            return {"results": []}
+        rows = self.search({"text": decode(meanings[0].definition)})["results"]
+        return {"results": [{"word": row["word"], "score": row["score"]}
+                            for row in rows if row["word"] != decode(word)]}
 
     def bridge(self, data):
         start = utf8(data, "from", TEXT_LIMIT, trim=True)
         end = utf8(data, "to", TEXT_LIMIT, trim=True)
-        # Default engine path has at most six edges. A visit limit is a normal
-        # no-path outcome for this UI, as is a word absent from the dictionary.
-        rows = self.engine.list(self.engine.bridge, Step, 7, start, end, empty=(NOT_FOUND, LIMIT))
-        return {"path": [{"word": decode(row.word), "score": row.score} for row in rows]}
+        first = self.meanings_for(start)
+        last = self.meanings_for(end)
+        if not first or not last:
+            return {"path": []}
+        start, end = decode(start), decode(end)
+        path = [{"word": start, "score": 1.0}]
+        if start == end:
+            return {"path": path}
+        left = self.similar({"word": start})["results"]
+        right = self.similar({"word": end})["results"]
+        left_scores = {row["word"]: row["score"] for row in left}
+        right_scores = {row["word"]: row["score"] for row in right}
+        if end in left_scores or start in right_scores:
+            path.append({"word": end, "score": max(left_scores.get(end, -1), right_scores.get(start, -1))})
+            return {"path": path}
+        common = left_scores.keys() & right_scores.keys()
+        if not common:
+            return {"path": []}
+        middle = max(common, key=lambda word: (min(left_scores[word], right_scores[word]), word))
+        path.extend(({"word": middle, "score": left_scores[middle]},
+                     {"word": end, "score": right_scores[middle]}))
+        return {"path": path}
 
     def analyze(self, data):
         text = utf8(data, "text", TEXT_LIMIT)
@@ -207,12 +237,19 @@ class API:
         sense_id = data.get("senseId")
         if type(sense_id) is not int or not -1 <= sense_id < 2**63:
             raise APIError(400, "뜻을 선택해 주세요.")
-        row = Repeat()
         engine = self.engine
-        engine.check(engine.suggest(engine.handle, text, word, sense_id, C.byref(row)),
-                     bad_input=(ARGUMENT, NOT_FOUND))
-        return {"results": [{"word": decode(bytes(row.suggestions[i]).split(b"\0", 1)[0]),
-                             "score": row.scores[i]} for i in range(row.suggestion_count)]}
+        rows = engine.list(engine.analyze, Repeat, len(text) // 12 + 1, text)
+        if not any(decode(row.word) == decode(word) for row in rows):
+            raise APIError(400, "반복된 단어를 선택해 주세요.")
+        count = SIZE()
+        engine.check(engine.sense_count(engine.handle, word, C.byref(count)))
+        meanings = engine.list(engine.meanings, Meaning, count.value, word)
+        meaning = next((item for item in meanings if item.sense_id == sense_id), None)
+        if meaning is None:
+            raise APIError(400, "단어에 맞는 뜻을 선택해 주세요.")
+        results = self.search({"text": decode(meaning.definition)})["results"]
+        return {"results": [{"word": item["word"], "score": item["score"]}
+                            for item in results if item["word"] != decode(word)][:SUGGESTION_LIMIT]}
 
     def apply(self, data):
         text = utf8(data, "text", TEXT_LIMIT)

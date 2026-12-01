@@ -74,8 +74,8 @@ class SmokeTest(unittest.TestCase):
         return body
 
     def test_bge_reverse_search(self):
-        self.assertIn("reverse_backend=native-index", self.logs)
-        self.assertIn("similar_backend=definition-tfidf-bm25", self.logs)
+        self.assertIn("native_backend=native-index", self.logs)
+        self.assertIn("semantic_backend=bge-m3-dense", self.logs)
         body = self.result("search", {"text": "작은 물방울로 조용히 내리는 비"})
         self.assertTrue(body["results"])
         self.assertGreater(body["results"][0]["score"], 0)
@@ -100,7 +100,7 @@ class SmokeTest(unittest.TestCase):
             self.assertEqual(code, 503)
             self.assertIn("BGE 검색 서버", body["error"])
 
-    def test_native_similar(self):
+    def test_bge_similar(self):
         body = self.result("similar", {"word": "이슬비"})
         self.assertIn("가랑비", [item["word"].replace("-", "") for item in body["results"]])
         self.assertTrue(all(0 <= item["score"] <= 1 for item in body["results"]))

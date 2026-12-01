@@ -33,6 +33,7 @@ def save(path, engine, sessions, rooms):
             raise ValueError(state['error'])
         saved_rooms[code] = {
             'nextNumber': room['nextNumber'],
+            'bge_cards': room.get('bge_cards'),
             'game': game(room['handle'], state['cards']),
         }
     payload = json.dumps({'version': VERSION, 'sessions': saved_sessions,
@@ -115,7 +116,8 @@ def load(path, engine, ttl, max_sessions, max_players):
             handle = restore(saved['game'])
             if any(engine.mallangi_saved_answer(sessions[token]['handle']).decode('utf-8') != saved['game']['answer'] or bool(engine.mallangi_saved_has_sense(sessions[token]['handle'])) != saved['game']['has_sense'] or int(engine.mallangi_saved_sense_id(sessions[token]['handle'])) != saved['game']['sense_id'] for token in members):
                 raise ValueError('Saved room answer mismatch')
-            rooms[code] = {'handle': handle, 'members': members, 'nextNumber': saved['nextNumber']}
+            rooms[code] = {'handle': handle, 'members': members, 'nextNumber': saved['nextNumber'],
+                           'bge_cards': saved.get('bge_cards')}
         if any(session.get('room') and session['room'] not in rooms for session in sessions.values()):
             raise ValueError('Saved room reference is missing')
         return sessions, rooms
