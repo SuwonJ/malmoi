@@ -19,6 +19,12 @@ int malmoi_web_bridge(const Malmoi *engine, const char *from, const char *to,
     return malmoi_bridge(engine, from, to, NULL, out, capacity, count);
 }
 
+int malmoi_web_bridge_observe(const Malmoi *engine, const char *from, const char *to,
+                             MalmoiStep *out, size_t capacity, size_t *count,
+                             MalmoiBridgeObserver observe) {
+    return malmoi_bridge_observe(engine, from, to, NULL, out, capacity, count, observe);
+}
+
 int malmoi_web_analyze(const Malmoi *engine, const char *text, MalmoiRepeat *out,
                        size_t capacity, size_t *count) {
     MalmoiRefineOptions options;

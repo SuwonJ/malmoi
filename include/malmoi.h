@@ -23,7 +23,8 @@ typedef struct {
 enum MalmoiStatus {
     MALMOI_OK=0, MALMOI_ARGUMENT, MALMOI_IO, MALMOI_FORMAT, MALMOI_MEMORY,
     MALMOI_RANGE, MALMOI_NOT_FOUND, MALMOI_AMBIGUOUS, MALMOI_SPACE,
-    MALMOI_ZERO_VECTOR, MALMOI_LIMIT, MALMOI_UNSUPPORTED, MALMOI_CONFIG
+    MALMOI_ZERO_VECTOR, MALMOI_LIMIT, MALMOI_UNSUPPORTED, MALMOI_CONFIG,
+    MALMOI_CANCELLED
 };
 
 /* Default mode is native C only. Finds data/full.mlm, executable-adjacent
@@ -81,6 +82,9 @@ typedef struct {
     const char *word_type;
     float score;
 } MalmoiSenseResult;
+/* Native lexical ranking before headword deduplication. */
+MALMOI_API int malmoi_search_sense_rows(const Malmoi *engine, const char *text,
+                                      MalmoiSenseResult *out, size_t k, size_t *count);
 MALMOI_API int malmoi_search_senses(const Malmoi *engine,const char *text,
                                    MalmoiSenseResult *out,size_t k,size_t *count);
 /* Native sense selection. IDs are original dictionary sense IDs, scoped by word.

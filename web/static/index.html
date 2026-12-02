@@ -7,8 +7,9 @@
   <meta name="theme-color" content="#f6ecdf">
   <title>말모이</title>
   <link rel="icon" href="/assets/logo-shadow.svg?v=2" type="image/svg+xml">
-  <link rel="stylesheet" href="/style.css?v=3">
-  <script defer src="/app.js"></script>
+  <link rel="stylesheet" href="/style.css?v=dictionary-intent">
+  <!-- MALMOI_GAME_STYLES -->
+  <script type="module" src="/app.js?v=dictionary-intent"></script>
 </head>
 <body>
   <header class="top">
@@ -16,7 +17,7 @@
       <a href="#search" aria-current="page">역사전</a>
       <a href="#bridge">단어 다리</a>
       <a href="#refine">반복 표현 다듬기</a>
-      <a href="http://127.0.0.1:8000/" target="_blank" rel="noopener">게임<span class="sr-only"> (새 탭)</span></a>
+      <a href="?concept=d2#game">게임</a>
     </nav>
   </header>
   <main>
@@ -69,160 +70,135 @@
         <h1>두 단어 사이의 의미 경로</h1>
         <p class="hint">서로 가까운 단어를 차례로 이어 출발어에서 도착어까지 경로를 찾습니다.</p>
         <p class="status" role="status" aria-live="polite"></p>
-        <ol class="path" hidden></ol>
-        <button class="chip swap" type="button">출발·도착 바꾸기</button>
+        <div class="bridge-stage">
+          <div class="bridge-traversal" hidden>
+            <div class="bridge-traversal-route">
+              <div class="bridge-station">
+                <span>출발</span>
+                <strong class="bridge-traversal-from"></strong>
+              </div>
+              <span class="bridge-connector" aria-hidden="true"></span>
+              <div class="bridge-station bridge-station-current">
+                <span>지금 확인하는 단어</span>
+                <div class="bridge-current"></div>
+              </div>
+              <span class="bridge-connector" aria-hidden="true"></span>
+              <div class="bridge-station">
+                <span>도착</span>
+                <strong class="bridge-traversal-to"></strong>
+              </div>
+            </div>
+
+            <div class="bridge-recent" hidden>
+              <span>살펴본 단어</span>
+              <ol class="bridge-recent-words" aria-label="최근 살펴본 단어"></ol>
+            </div>
+          </div>
+          <ol class="path" aria-label="찾은 경로" hidden></ol>
+          <p class="bridge-traversal-count"></p>
+        </div>
+        <button class="chip bridge-cancel" type="button" hidden>탐색 중단</button>
       </div>
     </section>
 
-    <section id="refine" class="view" aria-label="반복 표현 다듬기" hidden>
-      <div class="query-row">
-        <a class="brand" href="#search" aria-label="말모이 역사전">
-          <svg class="logo" viewBox="0 0 38 18" fill="currentColor" aria-hidden="true"><rect x="1" y="4" width="10" height="10"/><rect x="14" y="4" width="10" height="10"/><circle cx="32" cy="9" r="5"/></svg>
-        </a>
-        <form class="query refine-query">
+    <section id="refine" class="view" aria-labelledby="refine-title" hidden>
+      <h1 id="refine-title">반복 표현 다듬기</h1>
+      <div class="refine-desk">
+        <form class="refine-query">
           <label class="sr-only" for="paragraph">다듬을 문단</label>
-          <textarea id="paragraph" name="text" rows="3" required placeholder="예: 사람이 많은 곳에서 사람을 찾았다. 그 사람은 창가에 서 있었다."></textarea>
-          <div class="query-actions">
-            <kbd class="shortcut-hint" aria-hidden="true">Ctrl / ⌘ + Enter</kbd>
+          <div class="refine-editor">
+            <div class="refine-mirror preserve" aria-hidden="true"></div>
+            <textarea id="paragraph" name="text" rows="12" placeholder="문장을 쓰거나 붙여 넣으세요. 반복 표현을 자동으로 표시합니다." aria-describedby="refine-status"></textarea>
+          </div>
+          <div class="refine-editor-bar">
+            <p class="status" id="refine-status" role="status"></p>
+            <button class="chip refine-undo" type="button" hidden>되돌리기</button>
             <output class="bytes" for="paragraph" aria-hidden="true"></output>
-            <button class="primary" type="submit" aria-keyshortcuts="Control+Enter Meta+Enter">반복 찾기</button>
           </div>
         </form>
-      </div>
-      <div class="surface">
-        <p class="feature">반복 표현 다듬기</p>
-        <h1>반복된 단어를 찾아 자연스럽게 바꿉니다</h1>
-        <p class="hint">뜻을 고른 뒤 유사어를 추천하고, 선택한 위치의 조사까지 함께 맞춥니다.</p>
-        <p class="status" role="status" aria-live="polite"></p>
-        <div class="refine-work" hidden>
-          <div class="panel">
-            <h2 class="feature">원문</h2>
-            <p class="original preserve"></p>
+        <aside class="refine-inspector" aria-label="반복 표현 제안">
+          <h2>반복 표현</h2>
+          <p class="refine-empty">문장을 쓰면 이곳에 반복 표현이 표시됩니다.</p>
+          <div class="refine-work" hidden>
             <div class="repeat-choices chips" aria-label="반복 단어"></div>
-          </div>
-          <div class="refine-columns">
-            <div class="panel">
-              <h2 class="picked-word"></h2>
-              <label for="meaning">뜻 선택</label>
-              <div class="meaning-row">
-                <select id="meaning"></select>
-                <button class="chip suggest" type="button">후보 찾기</button>
-              </div>
-              <p class="suggest-status" role="status" aria-live="polite"></p>
+            <div class="refine-inspector-section" hidden>
+              <h3 class="picked-word"></h3>
+              <label for="meaning" class="sr-only">뜻 선택</label>
+              <select id="meaning"></select>
+              <p class="suggest-status" role="status"></p>
               <div class="suggestions chips" aria-label="대체 후보"></div>
             </div>
-            <fieldset class="panel positions">
-              <legend>바꿀 위치</legend>
-              <div class="occurrences"></div>
-              <p class="occurrence-note hint"></p>
-            </fieldset>
           </div>
-          <div class="preview-row">
-            <div class="panel preview-panel">
-              <h2 class="feature">미리보기</h2>
-              <p class="preview-text preserve" aria-live="polite">후보와 위치를 골라 미리보기를 확인하세요.</p>
-            </div>
-            <button class="chip preview" type="button" disabled>미리보기</button>
-            <button class="primary apply" type="button" disabled>적용</button>
-          </div>
-        </div>
+        </aside>
       </div>
     </section>
   </main>
-  <section class="d2-prototype" data-d2-prototype hidden aria-label="말모이 Concept D2 인터랙션 프로토타입">
+  <section class="d2-prototype" data-d2-prototype hidden aria-label="말모이">
     <header class="d2-running-strip">
-      <strong class="d2-brand">말모이</strong>
-      <span>설명으로 찾기</span>
-      <span class="d2-running-links">국어사전 · 역사전 · 소서리스</span>
-      <span class="d2-folio">12</span>
+      <a class="d2-brand" href="?concept=d2" aria-label="말모이 첫 화면"><svg class="logo" viewBox="0 0 38 18" fill="currentColor" aria-hidden="true"><rect x="1" y="4" width="10" height="10"/><rect x="14" y="4" width="10" height="10"/><circle cx="32" cy="9" r="5"/></svg></a>
+      <nav class="d2-service-nav" aria-label="말모이 기능">
+        <a href="#search">역사전</a>
+        <a href="#bridge">단어 다리</a>
+        <a href="#refine">반복 표현 다듬기</a>
+        <a href="#game">게임</a>
+      </nav>
     </header>
 
-    <div class="d2-layout">
-      <aside class="d2-search-panel">
-        <h1>찾아보기</h1>
+    <div class="d2-layout is-landing">
+      <section class="d2-search-panel" aria-label="역사전 검색">
+        <h1 class="d2-workspace-title">역사전</h1>
         <form class="d2-query-form">
-          <label for="d2-description">검색 문장</label>
-          <textarea id="d2-description" name="text" rows="3" required>흐트러진 마음이나 숨을 다시 차분하게 정리하는 일</textarea>
-          <div class="d2-query-action">
-            <span class="d2-enter-hint">Enter ↵</span>
-            <button type="submit">찾기 ↗</button>
+          <div class="d2-query-entry">
+            <label for="d2-description" class="d2-query-label"><span aria-hidden="true">검색</span><span class="sr-only">단어 또는 뜻풀이</span></label>
+            <span class="d2-entry-heading">
+              <strong class="d2-query-word" aria-live="off">···</strong>
+              <span class="d2-query-pos" hidden></span>
+            </span>
+            <textarea id="d2-description" name="text" rows="1" placeholder="단어나 뜻을 입력하세요" required></textarea>
+            <button class="d2-query-submit" type="submit" aria-keyshortcuts="Enter">찾기</button>
           </div>
         </form>
-
         <div class="d2-nearby-heading">
-          <span>가까운 표제어</span>
-          <span class="d2-result-count">00</span>
+          <span class="d2-search-line" role="status"></span>
+          <div class="d2-search-actions">
+            <button class="d2-search-description" type="button" hidden>뜻으로 찾기</button>
+            <span class="d2-result-count"></span>
+          </div>
+        </div>
+        <div class="d2-result-skeleton" aria-hidden="true">
+          <div class="d2-skeleton-row"><i></i><span><b></b><em></em></span><i></i></div>
+          <div class="d2-skeleton-row"><i></i><span><b></b><em></em></span><i></i></div>
+          <div class="d2-skeleton-row"><i></i><span><b></b><em></em></span><i></i></div>
         </div>
         <ol class="d2-results" aria-live="polite"></ol>
-
-        <p class="d2-result-note">표제어를 선택하면 해당 뜻풀이로 이동합니다.</p>
-        <footer class="d2-panel-footer">MALMOI / 검색어 색인</footer>
-      </aside>
+      </section>
 
       <div class="d2-main-divider" aria-hidden="true"></div>
 
-      <article class="d2-dictionary" aria-label="사전 본문">
-        <header class="d2-dictionary-header">
-          <strong class="d2-range">가 — 갈</strong>
-          <span>MALMOI · THE KOREAN LEXICON</span>
-          <span class="d2-page-number">13</span>
-        </header>
-
-        <div class="d2-dictionary-columns">
-          <section class="d2-dictionary-column d2-column-primary">
-            <div class="d2-seek-window" hidden aria-hidden="true">
-              <div class="d2-seek-notch"></div>
-              <div class="d2-seek-track"></div>
-            </div>
-            <div class="d2-entry-flow">
-              <p><b>가·닥</b> 「명」 둘 이상의 낱줄이나 가늘고 긴 물체를 셀 때 이르는 단위.</p>
-              <p><b>가·다듬다</b> 「동」 거친 상태를 정돈하거나 흐트러진 것을 다시 바로잡다.</p>
-              <p><b>가·독성</b> 「명」 글이나 문서를 읽고 이해하기 쉬운 정도.</p>
-              <p><b>가·두다</b> 「동」 일정한 곳에서 벗어나지 못하도록 하다.</p>
-              <p><b>가·득</b> 「부」 그릇이나 공간에 빈틈이 거의 없을 만큼 꽉 차게.</p>
-              <p><b>가·라앉다</b> 「동」 들뜬 마음이나 소리가 차분해지다.</p>
-              <p><b>가·랑비</b> 「명」 가늘고 부드럽게 내리는 비.</p>
-              <p><b>가·리다</b> 「동」 무엇이 있는 방향이나 대상을 손짓 등으로 알려 주다.</p>
-              <p><b>가·만히</b> 「부」 움직임이나 말이 없이 조용한 상태로.</p>
-              <p><b>가·볍다</b> 「형」 무게가 적거나 마음의 부담이 크지 않다.</p>
-              <p><b>가·변</b> 「명」 일정하게 정해지지 않고 바뀔 수 있음.</p>
-              <p><b>가·사</b> 「명」 노래를 부를 때 사용하는 말이나 문장.</p>
-              <p><b>가·상</b> 「명」 실제로는 없지만 있을 것이라 생각하여 설정함.</p>
-              <p><b>가·설</b> 「명」 어떤 현상을 설명하기 위해 잠정적으로 세운 생각.</p>
-              <p><b>각·도</b> 「명」 두 직선이 이루는 벌어진 정도.</p>
-              <p><b>각·성</b> 「명」 정신을 차려 주위의 사정을 뚜렷이 깨달음.</p>
-            </div>
-          </section>
-
-          <section class="d2-dictionary-column">
-            <div class="d2-entry-flow">
-              <p><b>가·슴</b> 「명」 몸의 앞쪽 목과 배 사이 부분.</p>
-              <p><b>가·시</b> 「명」 식물의 줄기나 잎 따위에 돋은 뾰족하고 단단한 부분.</p>
-              <p><b>가·시성</b> 「명」 눈으로 보이거나 알아볼 수 있는 정도.</p>
-              <p><b>가·열</b> 「명」 물체에 열을 가하여 온도를 높임.</p>
-              <p><b>가·요</b> 「명」 가락에 맞추어 부르는 노래.</p>
-              <p><b>가·운데</b> 「명」 둘 이상의 사물 사이에서 중심에 해당하는 곳.</p>
-              <p><b>가·을</b> 「명」 여름과 겨울 사이의 계절.</p>
-              <p><b>가·정</b> 「명」 가족이 생활하는 집안 또는 생활 공동체.</p>
-              <p><b>가·정</b> 「명」 사실인지 확인되지 않은 일을 잠정적으로 참이라 정함.</p>
-              <p><b>가·제</b> 「명」 정식 제목을 정하기 전에 임시로 붙인 제목.</p>
-              <p><b>가·죽</b> 「명」 짐승의 몸을 싸고 있는 껍질을 가공한 재료.</p>
-              <p><b>가·지</b> 「명」 나무의 몸통이나 줄기에서 갈라져 나온 부분.</p>
-              <p><b>가·치</b> 「명」 사물이 지니는 쓸모나 중요성.</p>
-              <p><b>가·칭</b> 「명」 정식 명칭을 정하기 전에 임시로 붙인 이름.</p>
-              <p><b>가·혹</b> 「부」 어쩌다가 한 번씩.</p>
-              <p><b>갈·등</b> 「명」 마음이나 이해관계가 서로 어긋나 부딪침.</p>
-              <p><b>갈·피</b> 「명」 일이나 생각의 갈래나 방향을 가늠할 수 있는 실마리.</p>
-            </div>
-          </section>
+      <article class="d2-dictionary" aria-label="선택한 뜻풀이" aria-live="polite">
+        <p class="d2-detail-empty">왼쪽에서 표제어를 선택하면 뜻풀이를 볼 수 있습니다.</p>
+        <div class="d2-detail" hidden>
+          <span class="d2-detail-type"></span>
+          <h2 class="d2-detail-word"></h2>
+          <p class="d2-detail-definition"></p>
+          <dl class="d2-hit-facts"></dl>
+          <details class="d2-ranking">
+            <summary>검색 점수 자세히</summary>
+            <dl class="d2-ranking-facts"></dl>
+          </details>
+          <div class="d2-word-actions">
+            <button class="d2-find-related" type="button">비슷한 말 찾기</button>
+            <button class="d2-start-bridge" type="button">이 단어로 다리 잇기 →</button>
+          </div>
+          <p class="d2-related-status" role="status"></p>
+          <ul class="d2-related-list"></ul>
         </div>
-
-        <footer class="d2-dictionary-footer">
-          <span>본문은 조판 실험을 위한 예시 어휘입니다.</span>
-          <span>13</span>
-        </footer>
       </article>
     </div>
+    <div class="d2-service-view"></div>
+    <section class="d2-game-view" aria-label="게임" hidden>
+      <div class="malmoi-game"><!-- MALMOI_GAME_CONTENT --></div>
+    </section>
   </section>
 
 </body>

@@ -2,6 +2,21 @@
 
 설명으로 우리말 찾기(역방향 사전), 유사어 검색, 말랑이 게임을 위한 C11 프로젝트입니다. 기본 CMake 빌드는 전체 어종 문자 TF-IDF + Kiwi BM25를 C와 Kiwi C API로 실행합니다. 인덱스와 네이티브 라이브러리는 최초 구성 때 자동으로 준비하며 실행 시 Python·NumPy·SciPy·Kiwi Python 패키지가 필요하지 않습니다. 선택 E5 빌드는 설명 의미 검색을 위해 로컬 모델과 Python/ONNX Runtime을 사용합니다.
 
+## 실행 진입점
+
+저장소 루트에서 실행합니다. 웹 UI 한 곳에서 역사전·단어 다리·반복 표현 다듬기·게임을 이용합니다.
+
+| 실행 대상 | 명령 | 기본 동작 |
+|---|---|---|
+| CLI | `cmake --preset team && cmake --build --preset team` 후 `./build/team/malmoi` | C11 native 검색. Windows 실행 파일은 `malmoi.exe`입니다. |
+| 통합 웹 | `MALMOI_DEFAULT_CONCEPT=d2 bash web/start.sh` | 포트 8001. 역사전은 `hybrid_rrf`를 사용하고 런처가 BGE와 게임을 시작합니다. |
+| 게임 단독 | `cmake --build --preset team --target mallangi_web` 후 `bash games/mallangi/start.sh` | 포트 8000. 말랑이와 말달미가 같은 게임 서버에서 실행됩니다. 최초 실행에는 team 구성이 필요합니다. |
+| 게임 단독 배포 | `Dockerfile`, `render.yaml` | 컨테이너에서 웹 게임 진입점을 실행합니다. |
+
+통합 웹의 환경 설정·검증·터널 시연은 [웹 실행 안내](web/README.md)에,
+게임 컨테이너 설정은 [온라인 배포 안내](docs/ONLINE_DEPLOYMENT.md)에 있습니다.
+웹 검색 설정과 E72 참조 결과는 이 문서의 [Reverse search](#reverse-search)를 참고하세요.
+
 ## 팀원 시작 방법
 
 저장소를 clone하고 VS Code에서 폴더를 연 뒤 통합 터미널에서 아래 CMake 명령으로 빌드하고 실행합니다. CMake Tools 확장은 선택 사항입니다. 기존 C 개발 도구(C 컴파일러와 CMake)만 사용합니다. Python 패키지 설치나 모델 경로 설정은 필요 없습니다.
@@ -32,7 +47,7 @@ cmake --build build/team-default --config Release
 
 Windows에서는 `cmake --build build/team --config Release` 후 `build/team/malmoi.exe`를 실행합니다. 실행 파일 옆의 사전과 `runtime/`를 자동으로 찾으므로 작업 디렉터리나 환경 변수를 지정하지 않아도 됩니다.
 
-메뉴에서 `1` 역방향 사전, `2` 유사어, `3` 말랑이, `4` 워드브릿지를 선택할 수 있습니다. 2인 단어 대결은 별도 실행 대상 `wordgame_sii`입니다. 게임의 데모 정답은 `이슬비`이며, `MALLANGI_ANSWER` 환경 변수로 바꿀 수 있습니다. 이는 임시 실행 메뉴이고 최종 GUI는 아직 결정되지 않았습니다.
+메뉴에서 `1` 역방향 사전, `2` 유사어, `3` 말랑이, `4` 워드브릿지를 선택할 수 있습니다. 2인 단어 대결은 별도 실행 대상 `wordgame_sii`입니다. 게임의 데모 정답은 `이슬비`이며, `MALLANGI_ANSWER` 환경 변수로 바꿀 수 있습니다. 이 메뉴는 CLI 진입점에서 표시됩니다.
 
 저장소의 `data/dictionary.mlm`은 아주 작은 **합성 예제 데이터**입니다. 실제 사전의 품질을 나타내지 않습니다. 실제 데이터는 `MALMOI_DATA=/path/to/dictionary.mlm`로 선택할 수 있습니다.
 
@@ -85,15 +100,24 @@ cmake --build build/e5 --target malmoi_cli
 
 ## 구조와 문서
 
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): 전체 구조, 파일 소유 경계, **주요 변수와 정보의 흐름**, 결정 사항/미결정 사항
-- [`docs/API.md`](docs/API.md): `malmoi.h` 공개 함수의 인자·반환값·오류 규약
-- `include/`: 공개 C 헤더 / `src/`: 공통 C 엔진과 기본 진입점
-- `games/mallangi/`: 말랑이 게임 담당자 코드(위치 유지)
-- `gameSH/`: 오프라인 2인 단어 대결 (독립 CMake 대상 `wordgame_sii`)
-- `tools/`: 오프라인 데이터 생성 도구(Python)
-- `tests/`, `examples/`: 기존 회귀 검증 및 호환 코드(CMake 기본 앱에는 포함하지 않음)
+```text
+include/         공개 C API
+src/             C11 검색 엔진과 CLI
+web/             통합 웹 런처·API·D2 화면
+services/        BGE-M3 추론 및 검색
+games/mallangi/  웹 게임·저장소·게임 UI
+gameSH/          오프라인 2인 단어 대결
+tools/           오프라인 인덱스와 사전 생성
+tests/          엔진 회귀 검증
+examples/       API 사용 예제
+docs/           구조·API·기존 배포 안내
+build/          로컬 빌드·런타임·시연 데이터 (Git 제외)
+```
 
-기존 GitHub Actions는 아직 Makefile을 사용합니다. `make test`로 회귀 검증할 수 있으며, CMake 빌드로 CI를 전환하기 전까지 Makefile과 테스트 코드를 삭제하지 않습니다.
+엔진의 호출 경로는 [아키텍처](docs/ARCHITECTURE.md), C 인터페이스는
+[공개 API](docs/API.md), 통합 웹 설치와 검증은 [웹 실행 안내](web/README.md)를 참고하세요.
+
+GitHub Actions의 `Native search runtime`은 CMake 빌드와 CTest를 실행합니다. Makefile의 기존 검증은 `make test`로 실행합니다.
 
 ### 역검색과 유사어의 실행 경로 확인
 
@@ -149,3 +173,57 @@ MALLANGI_ANSWER=이슬비 MALLANGI_SENSE_ID=250524 ./build/team/malmoi
 ```bash
 MALLANGI_STATE="$PWD/games/mallangi/mallangi-v3.sqlite3" bash games/mallangi/start.sh
 ```
+
+## Reverse search
+
+Malmoi reverse search combines native C11 lexical retrieval and BGE-M3 dense
+semantic retrieval using Reciprocal Rank Fusion. The hybrid was selected after
+blind semantic evaluation on frozen E72. The research method `S3_B1` is
+`hybrid_rrf` in production.
+
+Send `{"text":"…"}` to `POST /api/search` for the default `hybrid_rrf`.
+Set `mode` to `bge` for the dense-only baseline or manual fallback, or to
+`native` for the native-only diagnostic. The response keeps the same
+`results` envelope and sense metadata. Hybrid scores are RRF scores.
+
+The frozen settings come from S3's `evaluate.py` and `retrieve.py` and its
+archived `e5_bge_comparison_20261122/run.py` baseline source:
+
+- The historical lexical inputs came from the native reverse pilot probe.
+  It used the `reverse_pilot_20261118/probe` executable and the
+  native lexical v1 `all-valid-v1` index with Kiwi 0.24.0 `cong/base`.
+  Its C11 character TF-IDF and Kiwi BM25 each contribute up to 100 positive
+  sense rows. The native rank is the sum of `exp(-i/10)` for zero-based
+  component ranks, descending, with ascending sense row as the tie-break.
+  Production calls the same native-index engine through its pre-dedup entry point.
+- BGE-M3 revision `5617a9f61b028005a4858fdac845db406aefb181` uses the original
+  1,215,000-row float16 definitions index. CPU query inference uses unprefixed
+  text, CLS, 512-token truncation and float32 L2 normalization. The CUDA
+  search normalizes each 1,000-row chunk in float32 and carries the original
+  top-1,000 merge. The original 90-row scoring shape is retained for a single query.
+- The first 200 sense rows per source feed RRF. Each source contributes
+  `1 / (60 + rank)` with one-based ranks and equal weights. Scores are summed
+  by corpus row, sorted descending, and ties use ascending corpus row.
+  The first representative per NFC headword with hyphens and carets removed
+  survives. The API returns the first 12 with the representative's sense ID,
+  definition and word type. There is no replenishment beyond the fused union.
+
+E72 reference metrics come from the frozen blind audit. Success values are
+percentages at ranks 1, 3 and 5.
+
+| Method | Success grade 3 | Success grade ≥2 | MRR@5 | nDCG@5 | Exact Hit@1/3/5 |
+|---|---:|---:|---:|---:|---:|
+| BGE | 61.1 / 80.6 / 86.1 | 84.7 / 90.3 / 95.8 | 0.711 | 0.915 | |
+| S3_B1 | 69.4 / 87.5 / 91.7 | 88.9 / 97.2 / 97.2 | 0.786 | 0.919 | 11.1 / 22.2 / 25.0 |
+
+Use the [web launch instructions](web/README.md) to build and start the service.
+Restart older BGE servers so their local HTTP interface includes
+`/hybrid-dense-rows`. Hybrid mode requires CUDA, the frozen dense assets,
+and matching `senses.bin` metadata on both sides. The web server checks the
+metadata checksum before fusing. On hosts with only the native index, use
+`mode: native` with `python3 web/server.py`.
+
+With the BGE service running, compare all three modes against their existing
+E72 artifacts using `python3 web/verify_hybrid_rrf.py /path/to/final_e72_all_methods_semantic_audit_20261201`.
+Add `--replay-dense` to verify the native source and fusion using stored
+dense ranks without CUDA.

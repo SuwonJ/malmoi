@@ -1,5 +1,4 @@
-(() => {
-    const el = id => document.getElementById(id);
+export function initMaldalmi(el, gameApiPath, currentPage) {
     const key = 'malmoi-maldalmi-session';
     let token = '', state = null, busy = false, deadline = 0, lastPoll = 0;
     try { token = sessionStorage.getItem(key) || ''; } catch {}
@@ -31,7 +30,7 @@
         busy = true; el('duelStart').disabled = true; el('duelSubmit').disabled = true;
         if (action === 'start') el('duelFeedback').textContent = '기준 단어를 준비하고 있습니다…';
         try {
-            const response = await fetch('/api/maldalmi/' + action, {method:'POST',
+            const response = await fetch(gameApiPath('/api/maldalmi/' + action), {method:'POST',
                 headers:{'Content-Type':'application/json','X-Maldalmi-Session':token},
                 body:JSON.stringify(data), signal:AbortSignal.timeout(60000)});
             const result = await response.json();
@@ -53,7 +52,7 @@
     };
     el('duelRecover').onclick = () => request('state');
     el('duelForm').onsubmit = event => {event.preventDefault(); if(state) request('submit',{word:el('duelWord').value,revision:state.revision});};
-    function enter() { if (location.hash === '#maldalmi' && token) request('state'); }
+    function enter() { if (currentPage() === 'maldalmi' && token) request('state'); }
     window.addEventListener('hashchange',enter); enter();
     setInterval(() => {
         if (!state || el('page-maldalmi').hidden) return;
@@ -61,4 +60,4 @@
         el('duelClock').textContent = left;
         if (!state.finished && !busy && performance.now()-lastPoll >= (left === 0 ? 2500 : 5000)) request('state');
     },250);
-})();
+}

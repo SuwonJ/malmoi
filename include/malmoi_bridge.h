@@ -26,6 +26,15 @@ int malmoi_bridge(const Malmoi *engine, const char *from, const char *to,
                   const MalmoiBridgeOptions *options,
                   MalmoiStep *out, size_t capacity, size_t *count);
 
+/* Reports each visited word in traversal order. The callback runs synchronously
+ * and must copy any word it needs after returning. Return nonzero to stop
+ * the search with MALMOI_CANCELLED. */
+typedef int (*MalmoiBridgeObserver)(const char *word);
+int malmoi_bridge_observe(const Malmoi *engine, const char *from, const char *to,
+                         const MalmoiBridgeOptions *options,
+                         MalmoiStep *out, size_t capacity, size_t *count,
+                         MalmoiBridgeObserver observe);
+
 #ifdef __cplusplus
 }
 #endif

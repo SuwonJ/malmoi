@@ -196,7 +196,7 @@ static int cmp_hit(const void*a,const void*b){const Hit*x=a,*y=b;if(x->score>y->
 static int top100(const float*s,uint64_t n,Hit out[100],size_t *count){Hit *h=malloc((size_t)n*sizeof(*h));size_t i,k=0;if(!h)return MALMOI_MEMORY;for(i=0;i<n;i++)if(s[i]>0){h[k].row=(uint32_t)i;h[k++].score=s[i];}qsort(h,k,sizeof(*h),cmp_hit);*count=k<100?k:100;memcpy(out,h,*count*sizeof(*h));free(h);return MALMOI_OK;}
 static int cmp_fused(const void*a,const void*b){const Fused*x=a,*y=b;if(x->score>y->score)return -1;if(x->score<y->score)return 1;return(x->row>y->row)-(x->row<y->row);}
 static char *copy_n(const unsigned char *p,size_t n){char *s=malloc(n+1);if(s){memcpy(s,p,n);s[n]=0;}return s;}
-int malmoi_native_search(MalmoiNative*m,const char*q,MalmoiNativeHit*out,size_t k,size_t*count){float *cs=NULL,*bs=NULL;Hit ch[100],bh[100];Fused f[MAX_HITS];MalmoiNativeHit temp[MAX_HITS];size_t nc=0,nb=0,nf=0,printed=0,i;int rc;
+int malmoi_native_rank(MalmoiNative*m,const char*q,MalmoiNativeHit*out,size_t k,size_t*count,int dedup){float *cs=NULL,*bs=NULL;Hit ch[100],bh[100];Fused f[MAX_HITS];MalmoiNativeHit temp[MAX_HITS];size_t nc=0,nb=0,nf=0,printed=0,i;int rc;
  if(!count)return MALMOI_ARGUMENT;
  *count=0;
  if(!m||!q||(!out&&k))return MALMOI_ARGUMENT;
@@ -208,8 +208,10 @@ int malmoi_native_search(MalmoiNative*m,const char*q,MalmoiNativeHit*out,size_t 
  for(i=0;i<nc;i++){f[nf].row=ch[i].row;f[nf++].score=exp(-(double)i/10.0);}for(i=0;i<nb;i++){size_t j;for(j=0;j<nf;j++)if(f[j].row==bh[i].row)break;if(j==nf){f[nf].row=bh[i].row;f[nf++].score=0;}f[j].score+=exp(-(double)i/10.0);}qsort(f,nf,sizeof(*f),cmp_fused);
  for(i=0;i<nf&&printed<k;i++){uint64_t a=get64(m->offsets+8*f[i].row),endoff=get64(m->offsets+8*(f[i].row+1)),sid;const unsigned char*p=m->blob+a;uint32_t lens[4];size_t j,total=24;Owned *node;
   if(endoff<a||endoff-a<24){rc=MALMOI_FORMAT;goto end;}sid=get64(p);for(j=0;j<4;j++){lens[j]=get32(p+8+4*j);total+=lens[j];}if(total!=endoff-a){rc=MALMOI_FORMAT;goto end;}
-  for(j=0;j<printed;j++)if(strlen(temp[j].word)==lens[0]&&!memcmp(temp[j].word,p+24,lens[0]))break;
-  if(j<printed)continue;
+  if(dedup){
+   for(j=0;j<printed;j++)if(strlen(temp[j].word)==lens[0]&&!memcmp(temp[j].word,p+24,lens[0]))break;
+   if(j<printed)continue;
+  }
   node=m->by_row[f[i].row];if(!node){node=calloc(1,sizeof(*node));if(!node){rc=MALMOI_MEMORY;goto end;}node->word=copy_n(p+24,lens[0]);node->definition=copy_n(p+24+lens[0]+lens[1],lens[2]);node->type=copy_n(p+24+lens[0]+lens[1]+lens[2],lens[3]);if(!node->word||!node->definition||!node->type){free_owned(node);rc=MALMOI_MEMORY;goto end;}node->next=m->owned;m->owned=node;m->by_row[f[i].row]=node;}
   temp[printed].row=f[i].row;temp[printed].sense_id=(int64_t)sid;temp[printed].word=node->word;temp[printed].definition=node->definition;temp[printed].word_type=node->type;temp[printed].score=(float)f[i].score;printed++;
  }
@@ -217,5 +219,10 @@ int malmoi_native_search(MalmoiNative*m,const char*q,MalmoiNativeHit*out,size_t 
  *count=printed;
  rc=MALMOI_OK;
 end:free(cs);free(bs);pthread_mutex_unlock(&m->lock);return rc;}
+
+int malmoi_native_search(MalmoiNative *m, const char *query, MalmoiNativeHit *out,
+                         size_t k, size_t *count) {
+    return malmoi_native_rank(m, query, out, k, count, 1);
+}
 
 #include "native_words.inc"

@@ -73,7 +73,7 @@ class SmokeTest(unittest.TestCase):
         self.assertEqual(code, 200, body)
         return body
 
-    def test_bge_reverse_search(self):
+    def test_default_hybrid_reverse_search(self):
         self.assertIn("native_backend=native-index", self.logs)
         self.assertIn("semantic_backend=bge-m3-dense", self.logs)
         body = self.result("search", {"text": "작은 물방울로 조용히 내리는 비"})
@@ -84,9 +84,27 @@ class SmokeTest(unittest.TestCase):
             self.assertIsInstance(item["wordType"], str)
             self.assertIsInstance(item["senseId"], int)
 
+    def test_dictionary_automatically_routes_headwords_and_descriptions(self):
+        word = self.result("search", {"text": "이슬·비", "intent": "auto", "displayMetadata": True})
+        self.assertEqual(word["intent"], "word")
+        keys = [item["word"].replace("-", "") for item in word["results"]]
+        self.assertIn("가랑비", keys)
+        self.assertNotIn("이슬비", keys)
+        self.assertTrue(word["results"][0]["definition"])
+
+        description = {"text": "작은 물방울로 조용히 내리는 비"}
+        expected = self.result("search", description)["results"]
+        automatic = self.result("search", {**description, "intent": "auto"})
+        self.assertEqual(automatic["intent"], "description")
+        self.assertEqual(automatic["results"], expected)
+
+        explicit = self.result("search", {"text": "이슬비", "intent": "description"})
+        baseline = self.result("search", {"text": "이슬비"})
+        self.assertEqual(explicit["results"], baseline["results"])
+
     def test_search_matches_model_server(self):
         query = "지원서를 보낼지 말지 계속 고민하며 결정을 못 내리는 상태"
-        actual = self.result("search", {"text": query})["results"]
+        actual = self.result("search", {"text": query, "mode": "bge"})["results"]
         request = Request("http://127.0.0.1:8010/search",
                           json.dumps({"query": query, "limit": 12}, ensure_ascii=False).encode(),
                           {"Content-Type": "application/json"})
@@ -112,6 +130,49 @@ class SmokeTest(unittest.TestCase):
         self.assertEqual(path[0], {"word": "이슬비", "score": 1.0})
         self.assertEqual(path[-1]["word"].replace("-", ""), "가랑비")
         self.assertEqual(self.result("bridge", {"from": "이슬비", "to": "zzqqnonexistent"}), {"path": []})
+
+    def test_bridge_finds_four_word_path(self):
+        request = self.result("bridge", {"from": "잔비", "to": "세차하다", "async": True})
+        deadline = time.monotonic() + 90
+        visited = 0
+        while time.monotonic() < deadline:
+            result = self.result("bridge/status", request)
+            progress = result["progress"]
+            self.assertGreaterEqual(progress["visited"], visited)
+            visited = progress["visited"]
+            self.assertEqual(len(progress["words"]), min(4, visited))
+            if not result.get("pending"):
+                break
+            time.sleep(0.25)
+        else:
+            self.fail("Native bridge did not finish")
+        self.assertGreaterEqual(visited, 3)
+        words = [step["word"].replace("-", "") for step in result["path"]]
+        self.assertEqual(words, ["잔비", "세우", "세차", "세차하다"])
+
+    def test_bridge_cancellation_releases_worker(self):
+        job = self.result("bridge", {"from": "비", "to": "바다", "async": True})
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            progress = self.result("bridge/status", job)
+            self.assertTrue(progress.get("pending"))
+            if progress["progress"]["visited"]:
+                break
+            time.sleep(0.1)
+        else:
+            self.fail("Bridge did not start")
+        self.result("bridge/cancel", job)
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            stopped = self.result("bridge/status", job)
+            if not stopped.get("pending"):
+                break
+            time.sleep(0.1)
+        else:
+            self.fail("Bridge did not stop")
+        self.assertTrue(stopped["cancelled"])
+        result = self.result("bridge", {"from": "잔비", "to": "잔비"})
+        self.assertEqual(result["path"], [{"word": "잔비", "score": 1.0}])
 
     def test_refine_spans_meanings_suggestions_and_particle_fix(self):
         body = self.result("refine/analyze", {"text": PARAGRAPH})

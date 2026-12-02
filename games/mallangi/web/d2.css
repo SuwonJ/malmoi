@@ -1,0 +1,150 @@
+.malmoi-game {
+  --background: #f6f6f5;
+  --surface: transparent;
+  --ink: #272522;
+  --muted: #666462;
+  --line: #d7d7d4;
+  --accent: #9e302f;
+  --accent-soft: #eee9e6;
+  --highlight: #eee9e6;
+  --shadow: none;
+  color: var(--ink);
+  font: 400 16px/1.55 "Noto Serif KR", "Noto Serif CJK KR", "Batang", serif;
+}
+
+.malmoi-game :is(.eyebrow, .page-menu a[href="#dictionary"],
+    .page-menu a[href="#similar"], .page-menu a[href="#bridge"]) { display: none; }
+
+.malmoi-game .container {
+  width: min(100%, 66rem);
+  margin-inline: auto;
+  padding: 0 0 24px;
+}
+
+.malmoi-game .page-menu {
+  justify-content: flex-start;
+  gap: .25em 1.25em;
+  margin: 0 0 24px;
+  padding: 0 0 8px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.malmoi-game .page-menu a {
+  padding: .2em 0;
+  border: 0;
+  border-radius: 0;
+  color: var(--ink);
+  background: transparent;
+  box-shadow: none;
+}
+.malmoi-game .page-menu a:is(:hover, [aria-current="page"]) {
+  color: var(--accent);
+  background: transparent;
+  box-shadow: none;
+  text-decoration: underline;
+  text-underline-offset: .3em;
+}
+
+.malmoi-game :is(.hero, .layout, .menu-page) {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.malmoi-game .hero h1,
+.malmoi-game .menu-page h1 {
+  margin: 0 0 .35em;
+  font-size: 26px;
+  font-weight: 700;
+}
+.malmoi-game .hero p { margin: 0 0 1.2em; }
+.malmoi-game .layout {
+  grid-template-columns: minmax(0, 2.15fr) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(20px, 3vw, 40px);
+}
+.malmoi-game .sidebar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  padding-inline-start: clamp(16px, 2vw, 28px);
+  border-inline-start: 1px solid var(--line);
+}
+.malmoi-game :is(.panel, .history, .result-panel) {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.malmoi-game :is(.side-panel, .history) {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.malmoi-game .today-panel { border-top: 0; padding-top: 0; }
+.malmoi-game #dailyInfo:empty { display: none; }
+.malmoi-game .game-rules { margin: .5em 0 0; padding-inline-start: 1.25em; font-size: .85em; }
+.malmoi-game summary { cursor: pointer; }
+.malmoi-game #prizeEligibility:empty { display: none; }
+.malmoi-game .prize-rules {
+  margin-top: .6em;
+  color: var(--muted);
+  font-size: .85em;
+}
+.malmoi-game .prize-rules p { margin-top: .4em; }
+.malmoi-game .prize-actions { display: flex; flex-wrap: wrap; gap: .25em .7em; }
+.malmoi-game .sidebar p { overflow-wrap: anywhere; }
+.malmoi-game .cards { display: block; margin-top: 6px; }
+.malmoi-game .divider { margin-block: 16px; }
+.malmoi-game .history { margin-top: 14px; }
+.malmoi-game .form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; }
+.malmoi-game .form .word-input { min-width: 0; min-height: 44px; padding: .5rem .65rem; }
+.malmoi-game .form .submit-button { min-width: 0; width: auto; min-height: 44px; padding: .5rem 1rem; }
+.malmoi-game .sidebar :is(.restart, a.restart) {
+  display: inline-block;
+  width: auto;
+  margin: .55em .6em 0 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: .88em;
+  text-align: start;
+}
+.malmoi-game .sidebar .status-chip { padding: 0; background: transparent; color: var(--ink); }
+.malmoi-game .word-card {
+  display: grid;
+  grid-template-columns: 2.2ch minmax(0, 1fr) minmax(0, auto) 3.5ch;
+  align-items: baseline;
+  gap: .5em;
+  min-height: 0;
+  margin: 0;
+  padding: .35em 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.malmoi-game .card-number { color: var(--muted); letter-spacing: 0; }
+.malmoi-game .card-word { margin: 0; font-size: 18px; font-weight: 700; text-align: start; overflow-wrap: anywhere; }
+.malmoi-game .card-bottom { grid-column: 4; grid-row: 1; justify-content: flex-end; }
+.malmoi-game .score-label { display: none; }
+.malmoi-game .word-card > .side-text { grid-column: 3; grid-row: 1; margin: 0; }
+.malmoi-game .word-card > button { grid-column: 2 / -1; justify-self: start; }
+.malmoi-game :is(.section-caption, .history-rank) { color: var(--muted); }
+.malmoi-game :is(.score, .restart, .status-chip) { color: var(--accent); }
+.malmoi-game :is(button, input, select, .restart, .status-chip) { border-radius: 0; box-shadow: none; }
+.malmoi-game .word-input { background: transparent; }
+.malmoi-game :is(.submit-button, .result-button):hover { background: #7e2625; }
+.malmoi-game .restart:hover { background: var(--accent-soft); }
+.malmoi-game .attempt-dot.used { background: var(--line); }
+.malmoi-game .score { font-variant-numeric: tabular-nums; }
+
+@media (max-width: 720px) {
+  .malmoi-game .layout { grid-template-columns: minmax(0, 1fr); }
+  .malmoi-game .sidebar { padding: 1rem 0 0; border-inline-start: 0; border-top: 1px solid var(--line); }
+}

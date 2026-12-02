@@ -25,6 +25,7 @@ class DenseBackend:
         self.model_path = Path(model_path or os.environ.get("MALMOI_BGE_MODEL", DEFAULT_MODEL))
         self.dense_path = Path(dense_path or os.environ.get("MALMOI_BGE_DENSE_INDEX", DEFAULT_DENSE))
         self.metadata_path = Path(metadata_path or os.environ.get("MALMOI_BGE_METADATA", DEFAULT_METADATA))
+        self.hybrid_encoder = None
         self.device = torch.device("cuda")
         self.model = None
         self.corpus = None
@@ -43,6 +44,7 @@ class DenseBackend:
             actual_hash = hashlib.file_digest(source, "sha256").hexdigest()
         if actual_hash != manifest["index_sha256"]:
             raise ValueError("dense corpus metadata checksum mismatch")
+        self.index_hash = actual_hash
         self.metadata_file = data.open("rb")
         self.metadata_map = mmap.mmap(self.metadata_file.fileno(), 0, access=mmap.ACCESS_READ)
         if self.metadata_map[:8] != b"MLMIDX01":
@@ -110,6 +112,29 @@ class DenseBackend:
         scores = best.cpu().numpy()
         searched = time.perf_counter()
         return rows, scores, {"encode": (encoded-started)*1000, "search": (searched-encoded)*1000}
+
+    def hybrid_dense_rows(self, query):
+        """Frozen S3 dense ranking with CPU CLS and the original GEMM shape."""
+        if self.hybrid_encoder is None:
+            torch.set_num_threads(4)
+            self.hybrid_encoder = AutoModel.from_pretrained(
+                self.model_path, local_files_only=True
+            ).eval()
+        inputs = self.tokenizer(query, return_tensors="pt", padding=True,
+                                truncation=True, max_length=512)
+        with torch.inference_mode():
+            cls = self.hybrid_encoder(**inputs).last_hidden_state[:, 0]
+            batch = torch.nn.functional.normalize(cls, dim=1).to(self.device).repeat(90, 1)
+            best = torch.full((90, 1000), -float("inf"), device=self.device)
+            ids = torch.zeros((90, 1000), dtype=torch.long, device=self.device)
+            for start in range(0, self.sense_count, 1000):
+                chunk = self.corpus[start:start + 1000].float()
+                values = torch.nn.functional.normalize(chunk, dim=1)
+                scores, rows = torch.topk(batch @ values.T, min(len(chunk), 1000), dim=1)
+                candidates = torch.cat((ids, rows + start), dim=1)
+                best, order = torch.topk(torch.cat((best, scores), dim=1), 1000, dim=1)
+                ids = torch.gather(candidates, 1, order)
+        return {"indexSha256": self.index_hash, "rows": ids[0, :200].tolist()}
 
     def search(self, query, limit=10):
         started = time.perf_counter()

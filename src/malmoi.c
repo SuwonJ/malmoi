@@ -247,21 +247,29 @@ int malmoi_search(const Malmoi *m,const char *text,MalmoiResult *out,size_t k,si
     if (m && m->semantic) return malmoi_search_text(m->search,text,out,k,count);
     return malmoi_search_definitions(m ? m->search : NULL,text,out,k,count);
 }
-int malmoi_search_senses(const Malmoi *m,const char *text,MalmoiSenseResult *out,size_t k,size_t *count) {
+static int search_senses(const Malmoi *m,const char *text,MalmoiSenseResult *out,size_t k,size_t *count,int dedup) {
     if(!count)return MALMOI_ARGUMENT;
     *count=0;
 #ifdef MALMOI_WITH_NATIVE_INDEX
     if(m && m->native_index){
         MalmoiNativeHit hits[200];size_t n=0,i,limit=k<200?k:200;int rc;
         if(k && !out)return MALMOI_ARGUMENT;
-        rc=malmoi_native_search(m->native_index,text,hits,limit,&n);if(rc)return rc;
+        rc=malmoi_native_rank(m->native_index,text,hits,limit,&n,dedup);if(rc)return rc;
         for(i=0;i<n;i++){out[i].row=hits[i].row;out[i].sense_id=hits[i].sense_id;out[i].word=hits[i].word;out[i].definition=hits[i].definition;out[i].word_type=hits[i].word_type;out[i].score=hits[i].score;}
         *count=n;return MALMOI_OK;
     }
 #else
-    (void)m;(void)text;(void)out;(void)k;
+    (void)m;(void)text;(void)out;(void)k;(void)dedup;
 #endif
     return MALMOI_UNSUPPORTED;
+}
+int malmoi_search_senses(const Malmoi *m, const char *text, MalmoiSenseResult *out,
+                         size_t k, size_t *count) {
+    return search_senses(m, text, out, k, count, 1);
+}
+int malmoi_search_sense_rows(const Malmoi *m, const char *text, MalmoiSenseResult *out,
+                            size_t k, size_t *count) {
+    return search_senses(m, text, out, k, count, 0);
 }
 size_t malmoi_word_count(const Malmoi *m) {
 #ifdef MALMOI_WITH_NATIVE_INDEX
@@ -340,5 +348,6 @@ if(m->native_index)return malmoi_native_similarity_sense(m->native_index,word,si
 #endif
 return MALMOI_UNSUPPORTED;}
 const char *malmoi_error_string(int status) {
+    if (status == MALMOI_CANCELLED) return "cancelled";
     return status==MALMOI_CONFIG ? "invalid encoder configuration" : vecdb_status_string(status);
 }

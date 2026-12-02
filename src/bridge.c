@@ -158,6 +158,13 @@ static int add_node(Graph *g, const char *word, const char *key, size_t *out) {
 int malmoi_bridge(const Malmoi *engine, const char *from, const char *to,
                   const MalmoiBridgeOptions *options,
                   MalmoiStep *out, size_t capacity, size_t *count) {
+    return malmoi_bridge_observe(engine, from, to, options, out, capacity, count, NULL);
+}
+
+int malmoi_bridge_observe(const Malmoi *engine, const char *from, const char *to,
+                         const MalmoiBridgeOptions *options,
+                         MalmoiStep *out, size_t capacity, size_t *count,
+                         MalmoiBridgeObserver observe) {
     MalmoiBridgeOptions defaults;   /* options가 NULL일 때 쓸 기본값 */
     Graph graph = {0};              /* 노드 배열 + 해시 테이블 (D-2, D-3) */
     MalmoiResult *neighbors = NULL; /* malmoi_similar 결과를 받을 배열 */
@@ -239,6 +246,11 @@ int malmoi_bridge(const Malmoi *engine, const char *from, const char *to,
         visits++;
         if (visits > options->max_visits) {
             rc = MALMOI_LIMIT;
+            goto done;
+        }
+
+        if (observe && observe(graph.nodes[u].word)) {
+            rc = MALMOI_CANCELLED;
             goto done;
         }
 

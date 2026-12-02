@@ -1,0 +1,4 @@
+ingress:
+  - hostname: malmoi.suwonmars.com
+    service: http://127.0.0.1:8003
+  - service: http_status:404

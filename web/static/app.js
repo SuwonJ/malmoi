@@ -1,10 +1,10 @@
-"use strict";
+import { mountGame } from "/game/app.js";
 
 const textLimit = 8192;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
-const views = [...document.querySelectorAll("main > section")];
-const navLinks = [...document.querySelectorAll("nav a[href^='#']")];
+const views = [...document.querySelectorAll("body > main > section")];
+const navLinks = [...document.querySelectorAll(".top nav a[href^='#']")];
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -31,14 +31,17 @@ function status(node, message, error = false) {
 function updateBytes(field) {
   const bytes = encoder.encode(field.value).length;
   const count = field.form.querySelector(".bytes");
-  count.textContent = bytes ? bytes.toLocaleString("ko-KR") + " / 8,192 B" : "";
-  count.classList.toggle("over-limit", bytes > textLimit);
+  if (count) {
+    count.textContent = bytes ? bytes.toLocaleString("ko-KR") + " / 8,192 B" : "";
+    count.classList.toggle("over-limit", bytes > textLimit);
+  }
   field.setCustomValidity(bytes > textLimit ? "UTF-8 기준 8,192바이트까지 입력할 수 있습니다." : "");
 }
 
-async function request(path, data) {
+async function request(path, data, signal) {
   const response = await fetch("/api/" + path, {
     method: "POST",
+    signal,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(data),
   });
@@ -159,13 +162,82 @@ submit(search, loadDictionary, "우리말을 찾고 있습니다…", () => {
 const bridge = document.querySelector("#bridge");
 const path = bridge.querySelector(".path");
 const bridgeForm = bridge.querySelector("form");
-submit(bridge, data => request("bridge", data), "두 단어를 잇는 경로를 찾고 있습니다…", () => {
-  path.replaceChildren();
-  path.hidden = true;
-}, result => {
+const bridgeTraversal = bridge.querySelector(".bridge-traversal");
+const bridgeCurrent = bridgeTraversal.querySelector(".bridge-current");
+const bridgeRecent = bridgeTraversal.querySelector(".bridge-recent");
+const bridgeRecentWords = bridgeRecent.querySelector(".bridge-recent-words");
+const bridgeVisitCount = bridge.querySelector(".bridge-traversal-count");
+
+const bridgeFeedback = bridge.querySelector(".status");
+const bridgeCancel = bridge.querySelector(".bridge-cancel");
+let activeBridge = null;
+let bridgeStopping = Promise.resolve();
+
+function setBridgeBusy(busy) {
+  bridgeTraversal.hidden = !busy;
+  bridgeCancel.hidden = !busy;
+  if (busy) bridgeForm.setAttribute("aria-busy", "true");
+  else bridgeForm.removeAttribute("aria-busy");
+}
+
+function bridgePause(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+function stopBridge() {
+  const run = activeBridge;
+  if (!run) return;
+  activeBridge = null;
+  run.controller.abort();
+  setBridgeBusy(false);
+  bridgeVisitCount.textContent = "";
+  status(bridgeFeedback, "탐색을 중단했습니다.");
+  bridgeStopping = run.job.then(async job => {
+    if (!job) return;
+    let result = await request("bridge/cancel", job);
+    while (result.pending) {
+      await bridgePause(200);
+      result = await request("bridge/status", job);
+    }
+  }).catch(error => {
+    if (!activeBridge) failure(bridgeFeedback, error);
+  });
+}
+
+async function showBridgeProgress(run, job) {
+  let shown = 0;
+  let recent = [];
+  while (activeBridge === run) {
+    const result = await request("bridge/status", job, run.controller.signal);
+    if (activeBridge !== run || !result.pending) return result;
+    const progress = result.progress;
+    if (progress && progress.visited > shown) {
+      const first = Math.max(0, progress.words.length - (progress.visited - shown));
+      const additions = progress.words.slice(first);
+      recent = [...recent, ...additions].slice(-8);
+      shown = progress.visited;
+      bridgeRecentWords.replaceChildren(...recent.slice(0, -1).map(word =>
+        element("li", additions.includes(word) ? "bridge-new-word" : "", word)));
+      bridgeRecent.hidden = bridgeRecentWords.childElementCount === 0;
+
+      const word = recent.at(-1);
+      if (word && word !== bridgeCurrent.textContent) {
+        bridgeCurrent.replaceChildren(element("strong", "", word));
+      }
+      bridgeVisitCount.textContent = `탐색한 단어 ${shown.toLocaleString("ko-KR")}개`;
+    }
+    await bridgePause(400);
+  }
+}
+
+function showBridgePath(result) {
+  bridgeTraversal.hidden = true;
   path.hidden = result.path.length === 0;
+  const visited = result.progress?.visited ?? 0;
+  bridgeVisitCount.textContent = visited ? `단어 ${visited.toLocaleString("ko-KR")}개를 살펴봤습니다.` : "";
   for (const [index, item] of result.path.entries()) {
     const step = element("li");
+    step.style.setProperty("--step-delay", `${index * 115}ms`);
     if (index) {
       const arrow = element("span", "path-arrow", "→");
       arrow.setAttribute("aria-hidden", "true");
@@ -180,69 +252,101 @@ submit(bridge, data => request("bridge", data), "두 단어를 잇는 경로를 
     step.append(node);
     path.append(step);
   }
+  if (result.limited) return "탐색 한도 안에서 연결을 찾지 못했습니다.";
   return result.path.length ? "" : "연결을 찾지 못했습니다.";
+}
+
+bridgeForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  const data = Object.fromEntries(new FormData(bridgeForm));
+  if (!data.from.trim() || !data.to.trim()) {
+    status(bridgeFeedback, "출발 단어와 도착 단어를 입력해 주세요.", true);
+    return;
+  }
+  stopBridge();
+  const run = { controller: new AbortController() };
+  activeBridge = run;
+  run.job = bridgeStopping.then(() => activeBridge === run
+    ? request("bridge", { ...data, async: true }) : null);
+
+  path.replaceChildren();
+  path.hidden = true;
+  bridgeTraversal.querySelector(".bridge-traversal-from").textContent = data.from.trim();
+  bridgeTraversal.querySelector(".bridge-traversal-to").textContent = data.to.trim();
+  bridgeCurrent.replaceChildren();
+  bridgeRecentWords.replaceChildren();
+  bridgeRecent.hidden = true;
+  bridgeVisitCount.textContent = "";
+  setBridgeBusy(true);
+  status(bridgeFeedback, "두 단어를 잇는 경로를 찾고 있습니다…");
+
+  try {
+    const job = await run.job;
+    if (activeBridge !== run) return;
+    const result = await showBridgeProgress(run, job);
+    if (activeBridge !== run) return;
+    status(bridgeFeedback, result.cancelled ? "탐색을 중단했습니다." : showBridgePath(result));
+  } catch (error) {
+    if (activeBridge === run) {
+      bridgeVisitCount.textContent = "";
+      failure(bridgeFeedback, error);
+    }
+  } finally {
+    if (activeBridge === run) {
+      activeBridge = null;
+      setBridgeBusy(false);
+    }
+  }
 });
-bridge.querySelector(".swap").addEventListener("click", () => {
-  if (bridgeForm.hasAttribute("aria-busy")) return;
-  const start = bridgeForm.elements.from;
-  const end = bridgeForm.elements.to;
-  [start.value, end.value] = [end.value, start.value];
-  if (start.value && end.value) bridgeForm.requestSubmit();
-  else start.focus();
-});
+bridgeForm.addEventListener("input", stopBridge);
+bridgeCancel.addEventListener("click", stopBridge);
 
 const refine = document.querySelector("#refine");
 const paragraph = refine.querySelector("textarea");
 const work = refine.querySelector(".refine-work");
-const refineStatus = refine.querySelector(".surface .status");
+const refineStatus = refine.querySelector("#refine-status");
+const refineForm = refine.querySelector("form");
+const refineMirror = refine.querySelector(".refine-mirror");
+const refineEmpty = refine.querySelector(".refine-empty");
+const undoRefine = refine.querySelector(".refine-undo");
 const repeatChoices = refine.querySelector(".repeat-choices");
 const meaning = refine.querySelector("select");
 const suggestions = refine.querySelector(".suggestions");
-const suggestButton = refine.querySelector(".suggest");
 const suggestStatus = refine.querySelector(".suggest-status");
-const occurrences = refine.querySelector(".occurrences");
-const previewButton = refine.querySelector(".preview");
-const applyButton = refine.querySelector(".apply");
-const previewText = refine.querySelector(".preview-text");
-const initialPreview = "후보와 위치를 골라 미리보기를 확인하세요.";
+const refineSelection = refine.querySelector(".refine-inspector-section");
 
 let analysis = null;
 let repeat = null;
-let replacement = "";
-let preview = null;
-let revision = 0;
-let suggesting = false;
-let previewing = false;
+let activeIndex = 0;
+let previewTimer;
+let previewRequest;
+let suggestionRequest;
+let analysisTimer;
+let analysisRequest;
+let previousText = null;
+let applying = false;
 
-function selectedPositions() {
-  return [...occurrences.querySelectorAll("input:checked")].map(input => Number(input.value));
-}
-
-function refreshRefineButtons() {
-  suggestButton.disabled = suggesting || !repeat || meaning.value === "";
-  previewButton.disabled = previewing || !replacement || selectedPositions().length === 0;
-  applyButton.disabled = preview === null;
-}
-
-function invalidatePreview() {
-  revision++;
-  preview = null;
-  previewText.textContent = initialPreview;
-  refreshRefineButtons();
+function clearHoverPreview() {
+  clearTimeout(previewTimer);
+  previewRequest?.abort();
+  renderRefineMarks();
 }
 
 function clearSuggestions() {
-  replacement = "";
+  suggestionRequest?.abort();
   suggestions.replaceChildren();
   status(suggestStatus, "");
-  invalidatePreview();
+  clearHoverPreview();
 }
 
 function clearAnalysis() {
   analysis = null;
   repeat = null;
   work.hidden = true;
-  refine.classList.remove("refine-reported");
+  refineSelection.hidden = true;
+  refineEmpty.hidden = false;
+  refineEmpty.textContent = "문장을 쓰면 이곳에 반복 표현이 표시됩니다.";
+  renderRefineMarks();
   clearSuggestions();
 }
 
@@ -260,121 +364,209 @@ function pressOnly(group, active) {
   }
 }
 
-function chooseRepeat(row, button) {
+function chooseRepeat(row, button, selectedIndex = Math.min(1, row.spans.length - 1)) {
+  clearHoverPreview();
+  if (repeat === row) {
+    activeIndex = selectedIndex;
+    refreshRefineSelection();
+    return;
+  }
   repeat = row;
+  activeIndex = selectedIndex;
   pressOnly(repeatChoices, button);
-  refine.querySelector(".picked-word").textContent = row.word;
   meaning.replaceChildren(new Option("뜻을 선택하세요", ""));
   for (const item of row.meanings) meaning.add(new Option(item.definition, String(item.senseId)));
-  if (!row.meanings.length) meaning.replaceChildren(new Option("단어 전체 기준", "-1"));
   if (row.meanings.length === 1) meaning.selectedIndex = 1;
-
-  const bytes = encoder.encode(analysis.text);
-  occurrences.replaceChildren();
-  for (const [index, span] of row.spans.entries()) {
-    const end = span.start + span.length + span.tail;
-    const before = Array.from(decoder.decode(bytes.subarray(0, span.start))).slice(-12).join("");
-    const matched = decoder.decode(bytes.subarray(span.start, end));
-    const after = Array.from(decoder.decode(bytes.subarray(end))).slice(0, 12).join("");
-    const label = element("label");
-    const checkbox = element("input");
-    checkbox.type = "checkbox";
-    checkbox.value = String(index);
-    checkbox.checked = index !== 0;
-    const snippet = element("span");
-    snippet.append((index + 1) + ". " + before, element("mark", "", matched), after);
-    label.append(checkbox, snippet);
-    occurrences.append(label);
-  }
-  refine.querySelector(".occurrence-note").textContent = row.spans.length < row.count
-    ? "처음 " + row.spans.length + "곳을 선택할 수 있습니다."
-    : "기본값은 첫 번째 위치를 남깁니다.";
-  clearSuggestions();
+  refineSelection.hidden = false;
+  meaning.hidden = !row.meanings.length;
+  refreshRefineSelection();
+  loadRefineSuggestions();
 }
 
-submit(refine, data => request("refine/analyze", data), "문단에서 반복 단어를 찾고 있습니다…", clearAnalysis,
-  (result, data) => {
-    if (paragraph.value !== data.text) return "";
-    if (!result.repeats.length) return "문단에서 반복 단어를 찾지 못했습니다.";
-    analysis = { text: data.text };
-    refine.querySelector(".original").textContent = analysis.text;
-    repeatChoices.replaceChildren();
-    for (const row of result.repeats) {
-      const label = row.word + " · " + row.count + "회";
-      repeatChoices.append(chip(label, button => chooseRepeat(row, button)));
-    }
-    work.hidden = false;
-    refine.classList.add("refine-reported");
-    chooseRepeat(result.repeats[0], repeatChoices.firstElementChild);
-    return "";
-  });
+function refreshRefineSelection() {
+  refine.querySelector(".picked-word").textContent = repeat.word + " · " + (activeIndex + 1) + "번째";
+  renderRefineMarks();
+}
 
-meaning.addEventListener("change", clearSuggestions);
-occurrences.addEventListener("change", invalidatePreview);
-paragraph.addEventListener("input", () => {
+function renderRefineMarks(previewText) {
+  const previewing = previewText !== undefined;
+  const text = previewing ? previewText : paragraph.value;
+  const nodes = [];
+  let cursor = 0;
+  for (const { start, end, row, index } of analysis?.marks ?? []) {
+    const selected = row === repeat && index === activeIndex;
+    if (start < cursor || (previewing && !selected)) continue;
+    const markEnd = previewing ? end + text.length - paragraph.value.length : end;
+    nodes.push(text.slice(cursor, start),
+      element("mark", selected ? "is-current" : "", text.slice(start, markEnd)));
+    cursor = markEnd;
+  }
+  nodes.push(text.slice(cursor), "\u200b");
+  paragraph.classList.toggle("is-refine-preview", previewing);
+  refineMirror.classList.toggle("is-refine-preview", previewing);
+  refineMirror.replaceChildren(...nodes);
+  refineMirror.scrollTop = paragraph.scrollTop;
+}
+
+function scheduleAnalysis(delay = 420) {
+  clearTimeout(analysisTimer);
+  analysisRequest?.abort();
   clearAnalysis();
   status(refineStatus, "");
-});
-
-suggestButton.addEventListener("click", async () => {
-  clearSuggestions();
-  const activeAnalysis = analysis;
-  const activeRepeat = repeat;
-  const senseId = Number(meaning.value);
-  const stillCurrent = () => analysis === activeAnalysis && repeat === activeRepeat
-    && meaning.value !== "" && Number(meaning.value) === senseId;
-  suggesting = true;
-  refreshRefineButtons();
-  status(suggestStatus, "대체 후보를 찾고 있습니다…");
-  try {
-    const data = await request("refine/suggest", { text: analysis.text, word: repeat.word, senseId });
-    if (!stillCurrent()) return;
-    for (const item of data.results) {
-      suggestions.append(chip(item.word, button => {
-        replacement = item.word;
-        pressOnly(suggestions, button);
-        invalidatePreview();
-      }));
+  const text = paragraph.value;
+  if (!text.trim() || encoder.encode(text).length > textLimit) return;
+  refineEmpty.textContent = "반복 표현을 확인하는 중…";
+  analysisTimer = setTimeout(async () => {
+    const controller = new AbortController();
+    analysisRequest = controller;
+    try {
+      const { repeats } = await request("refine/analyze", { text }, controller.signal);
+      if (controller.signal.aborted || paragraph.value !== text) return;
+      if (!repeats.length) {
+        refineEmpty.textContent = "반복 표현이 없습니다.";
+        return;
+      }
+      const bytes = encoder.encode(text);
+      const marks = repeats.flatMap(row => row.spans.map((span, index) => ({
+        start: decoder.decode(bytes.subarray(0, span.start)).length,
+        end: decoder.decode(bytes.subarray(0, span.start + span.length + span.tail)).length,
+        row, index,
+      }))).sort((a, b) => a.start - b.start);
+      analysis = { text, repeats, marks };
+      repeatChoices.replaceChildren(...repeats.map(row =>
+        chip(row.word + " · " + row.count + "회", button => chooseRepeat(row, button))));
+      refineEmpty.hidden = true;
+      work.hidden = false;
+      status(refineStatus, "반복 표현 " + repeats.length + "개");
+      renderRefineMarks();
+    } catch (error) {
+      if (controller.signal.aborted || paragraph.value !== text) return;
+      refineEmpty.textContent = "반복 표현을 표시할 수 없습니다.";
+      failure(refineStatus, error);
     }
-    status(suggestStatus, data.results.length ? "" : "이 뜻의 대체 후보를 찾지 못했습니다.");
+  }, delay);
+}
+
+refineForm.addEventListener("submit", event => {
+  event.preventDefault();
+  scheduleAnalysis(0);
+});
+paragraph.addEventListener("scroll", () => { refineMirror.scrollTop = paragraph.scrollTop; });
+paragraph.addEventListener("click", () => {
+  if (!analysis || paragraph.selectionStart !== paragraph.selectionEnd) return;
+  const caret = paragraph.selectionStart;
+  const mark = analysis.marks.find(item => item.start <= caret && caret < item.end);
+  if (mark) chooseRepeat(mark.row, repeatChoices.children[analysis.repeats.indexOf(mark.row)], mark.index);
+});
+paragraph.addEventListener("input", event => {
+  previousText = null;
+  undoRefine.hidden = true;
+  if (event.isComposing) {
+    clearTimeout(analysisTimer);
+    analysisRequest?.abort();
+    clearAnalysis();
+    status(refineStatus, "");
+    return;
+  }
+  scheduleAnalysis();
+});
+paragraph.addEventListener("compositionend", () => scheduleAnalysis());
+meaning.addEventListener("change", loadRefineSuggestions);
+
+async function loadRefineSuggestions() {
+  clearSuggestions();
+  if (!analysis || !repeat) return;
+  if (meaning.hidden) {
+    status(suggestStatus, "선택할 뜻풀이가 없습니다.");
+    return;
+  }
+  if (!meaning.value) return;
+  const controller = new AbortController();
+  suggestionRequest = controller;
+  status(suggestStatus, "대체어를 찾는 중…");
+  try {
+    const data = await request("refine/suggest", {
+      text: analysis.text, word: repeat.word, senseId: Number(meaning.value),
+    }, controller.signal);
+    if (controller.signal.aborted) return;
+    for (const item of data.results) {
+      const button = element("button", "chip", item.word);
+      button.type = "button";
+      button.addEventListener("pointerenter", () => queueRefinePreview(item.word));
+      button.addEventListener("pointerleave", clearHoverPreview);
+      button.addEventListener("focus", () => {
+        if (button.matches(":focus-visible")) queueRefinePreview(item.word);
+      });
+      button.addEventListener("blur", clearHoverPreview);
+      button.addEventListener("click", () => applyRefineSuggestion(item.word));
+      suggestions.append(button);
+    }
+    status(suggestStatus, data.results.length ? "" : "대체어를 찾지 못했습니다.");
+  } catch (error) {
+    if (!controller.signal.aborted) failure(suggestStatus, error);
+  }
+}
+
+function queueRefinePreview(replacement) {
+  clearHoverPreview();
+  if (applying || !analysis || !repeat) return;
+  const text = analysis.text;
+  const word = repeat.word;
+  const selected = [activeIndex];
+  previewTimer = setTimeout(async () => {
+    const controller = new AbortController();
+    previewRequest = controller;
+    try {
+      const result = await request("refine/apply", { text, word, replacement, selected }, controller.signal);
+      if (!controller.signal.aborted && paragraph.value === text) renderRefineMarks(result.text);
+    } catch (error) {
+      if (!controller.signal.aborted) failure(suggestStatus, error);
+    }
+  }, 120);
+}
+
+async function applyRefineSuggestion(replacement) {
+  if (applying || !analysis || !repeat) return;
+  clearHoverPreview();
+  const source = analysis;
+  const row = repeat;
+  const index = activeIndex;
+  const sense = meaning.value;
+  const stillCurrent = () => analysis === source && repeat === row && activeIndex === index
+    && paragraph.value === source.text && meaning.value === sense;
+  applying = true;
+  try {
+    const result = await request("refine/apply", {
+      text: source.text, word: row.word, replacement, selected: [index],
+    });
+    if (!stillCurrent()) return;
+    previousText = source.text;
+    undoRefine.hidden = false;
+    paragraph.value = result.text;
+    const mark = source.marks.find(item => item.row === row && item.index === index);
+    if (mark) paragraph.setSelectionRange(mark.start, mark.start);
+    updateBytes(paragraph);
+    scheduleAnalysis();
+    status(refineStatus, "대체어를 적용했습니다.");
+    paragraph.focus({ preventScroll: true });
   } catch (error) {
     if (stillCurrent()) failure(suggestStatus, error);
   } finally {
-    suggesting = false;
-    refreshRefineButtons();
+    applying = false;
   }
-});
+}
 
-previewButton.addEventListener("click", async () => {
-  const version = revision;
-  const data = { text: analysis.text, word: repeat.word, replacement, selected: selectedPositions() };
-  preview = null;
-  previewing = true;
-  refreshRefineButtons();
-  status(refineStatus, "바꾼 문장을 미리 보고 있습니다…");
-  try {
-    const result = await request("refine/apply", data);
-    if (revision !== version) return;
-    preview = result.text;
-    previewText.textContent = preview;
-  } catch (error) {
-    if (revision === version) failure(refineStatus, error);
-  } finally {
-    previewing = false;
-    if (refineStatus.textContent === "바꾼 문장을 미리 보고 있습니다…") status(refineStatus, "");
-    refreshRefineButtons();
-  }
-});
-
-applyButton.addEventListener("click", () => {
-  paragraph.value = preview;
+undoRefine.addEventListener("click", () => {
+  if (previousText === null) return;
+  paragraph.value = previousText;
+  previousText = null;
+  undoRefine.hidden = true;
   updateBytes(paragraph);
-  clearAnalysis();
-  status(refineStatus, "선택한 위치에 변경을 적용했습니다.");
+  scheduleAnalysis();
   paragraph.focus();
 });
 
-for (const textarea of document.querySelectorAll("textarea")) {
+for (const textarea of document.querySelectorAll("body > main textarea, .d2-query-form textarea")) {
   textarea.addEventListener("input", () => updateBytes(textarea));
   textarea.addEventListener("keydown", event => {
     if (event.key !== "Enter" || (!event.ctrlKey && !event.metaKey) ||
@@ -392,150 +584,232 @@ showView();
 
 
 function initD2Prototype() {
-  if (new URLSearchParams(location.search).get("concept") !== "d2") return;
+  const concept = new URLSearchParams(location.search).get("concept") ?? document.body.dataset.defaultConcept;
+  if (concept !== "d2") return;
 
   document.body.classList.add("concept-d2");
   const prototype = document.querySelector("[data-d2-prototype]");
   prototype.hidden = false;
 
+  const layout = prototype.querySelector(".d2-layout");
+  const serviceView = prototype.querySelector(".d2-service-view");
+  const serviceLinks = [...prototype.querySelectorAll(".d2-service-nav a[href^='#']")];
+  serviceView.append(bridge, document.querySelector("#refine"));
+  const gameView = prototype.querySelector(".d2-game-view");
+  const gameRoot = gameView.querySelector(".malmoi-game");
+  let gameMounted = false;
+
+  function syncServices() {
+    const playing = location.hash === "#game" || location.hash.startsWith("#game/");
+    layout.hidden = playing || search.hidden;
+    serviceView.hidden = playing || !search.hidden;
+    gameView.hidden = !playing;
+    if (playing && !gameMounted) {
+      mountGame(gameRoot, { integratedGame: true });
+      gameMounted = true;
+    }
+    for (const link of serviceLinks) {
+      const active = playing ? link.hash === "#game"
+        : layout.hidden ? link.hash === location.hash : link.hash === "#search";
+      if (active) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
+  }
+
+  window.addEventListener("hashchange", syncServices);
+  syncServices();
+
   const form = prototype.querySelector(".d2-query-form");
   const field = form.elements.text;
   const button = form.querySelector("button");
-  const state = prototype.querySelector(".d2-enter-hint");
   const results = prototype.querySelector(".d2-results");
   const count = prototype.querySelector(".d2-result-count");
-  const seekWindow = prototype.querySelector(".d2-seek-window");
-  const seekTrack = prototype.querySelector(".d2-seek-track");
-  const range = prototype.querySelector(".d2-range");
+  const searchLine = prototype.querySelector(".d2-search-line");
+  const searchDescription = prototype.querySelector(".d2-search-description");
+  let searchByDescription = false;
+  searchDescription.addEventListener("click", () => {
+    searchByDescription = true;
+    form.requestSubmit();
+  });
+  const detail = prototype.querySelector(".d2-detail");
+  const emptyDetail = prototype.querySelector(".d2-detail-empty");
+  const detailWord = detail.querySelector(".d2-detail-word");
+  const detailType = detail.querySelector(".d2-detail-type");
+  const detailDefinition = detail.querySelector(".d2-detail-definition");
+  const findRelated = detail.querySelector(".d2-find-related");
+  const relatedStatus = detail.querySelector(".d2-related-status");
+  const relatedList = detail.querySelector(".d2-related-list");
+  let selectedWord = null;
+  let relatedController;
+
+  function clearRelated() {
+    relatedController?.abort();
+    relatedStatus.textContent = "";
+    relatedList.replaceChildren();
+    findRelated.disabled = false;
+  }
+
+  detail.querySelector(".d2-start-bridge").addEventListener("click", () => {
+    if (!selectedWord) return;
+    stopBridge();
+    bridgeForm.elements.from.value = selectedWord;
+    location.hash = "#bridge";
+    requestAnimationFrame(() => bridgeForm.elements.to.focus());
+  });
+
+  findRelated.addEventListener("click", async () => {
+    if (!selectedWord) return;
+    clearRelated();
+    const word = selectedWord;
+    const controller = new AbortController();
+    relatedController = controller;
+    findRelated.disabled = true;
+    relatedStatus.textContent = "비슷한 말을 찾는 중";
+    try {
+      const response = await request("similar", { word }, controller.signal);
+      if (controller.signal.aborted) return;
+      const words = response.results ?? [];
+      relatedStatus.textContent = words.length ? "비슷한 말" : "비슷한 말을 찾지 못했습니다.";
+      relatedList.replaceChildren(...words.map(item => {
+        const row = element("li");
+        const link = element("button", "", item.word);
+        link.type = "button";
+        link.addEventListener("click", () => {
+          field.value = item.word;
+          form.requestSubmit();
+        });
+        row.append(link);
+        return row;
+      }));
+    } catch (error) {
+      if (!controller.signal.aborted) relatedStatus.textContent = errorDetail(error);
+    } finally {
+      if (!controller.signal.aborted) findRelated.disabled = false;
+    }
+  });
+
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const queryWord = form.querySelector(".d2-query-word");
+  const queryPos = form.querySelector(".d2-query-pos");
+  const previewWords = ["가다듬다", "가라앉다", "가랑비", "갈무리", "갈피"];
 
-  const seekEntries = [
-    ["감·돌다", "마음이나 생각이 어떤 데로 되돌아가다."],
-    ["감·싸다", "둘러서 가리거나 보호하다."],
-    ["감·추다", "보이지 않게 숨기거나 드러내지 않다."],
-    ["갈·무리", "일을 마무르거나 정돈하는 처리."],
-    ["고·르다", "여럿 가운데서 필요한 것을 골라내다."],
-    ["다·독이다", "남의 마음을 어루만져 진정시키다."],
-    ["매·만지다", "손질하여 모양이나 상태를 바로잡다."],
-    ["바·로잡다", "그릇되거나 흐트러진 것을 바르게 고치다."],
-    ["수·습하다", "흩어진 상태를 거두어 정돈하다."],
-    ["정·돈하다", "어지러운 것을 가지런히 바로잡다."],
-    ["정·리하다", "흐트러진 것을 질서 있게 바로잡다."],
-    ["진·정하다", "들뜨거나 격한 마음을 가라앉히다."],
-    ["추·스르다", "흩어진 일이나 마음을 수습하여 바로잡다."],
-    ["추·리다", "섞여 있는 것에서 필요한 것을 골라내다."],
-    ["차·분하다", "마음이나 태도가 가라앉아 조용하다."],
-    ["갈·피", "일이나 생각의 갈래나 방향을 가늠할 수 있는 실마리."],
-  ];
-  const ranges = ["가 — 갈", "감 — 갑", "다 — 말", "바 — 사", "수 — 정", "차 — 추"];
-  let seekIndex = 0;
-  let seekTimer = null;
-  let seeking = false;
+  const shortPos = new Map([
+    ["명사", "명"], ["동사", "동"], ["형용사", "형"], ["부사", "부"],
+    ["대명사", "대"], ["수사", "수"], ["관형사", "관"], ["감탄사", "감"], ["조사", "조"],
+  ]);
 
-  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-
-  function seekLine(word, definition, extra = "") {
-    const line = element("div", "d2-seek-line" + extra);
-    const strong = element("b", "", word);
-    line.append(strong, "  " + definition);
-    return line;
+  function formatPos(pos) {
+    return "「" + (shortPos.get(pos) ?? pos) + "」";
   }
 
-  function populateSeek(start, queryText = "") {
-    const nodes = [];
-    if (queryText) nodes.push(seekLine("검색", "“" + queryText + "”", " is-query"));
-    for (let offset = 0; nodes.length < 4; offset++) {
-      const entry = seekEntries[(start + offset) % seekEntries.length];
-      nodes.push(seekLine(entry[0], entry[1], nodes.length === 1 ? " is-current" : ""));
-    }
-    seekTrack.replaceChildren(...nodes);
+  function setHeadword(word = "···", partOfSpeech = "") {
+    queryWord.textContent = word;
+    queryPos.textContent = partOfSpeech ? formatPos(partOfSpeech) : "";
+    queryPos.hidden = !partOfSpeech;
   }
 
-  function cycleSeek() {
-    if (!seeking || reducedMotion) return;
-    seekTrack.style.transition = "transform 92ms cubic-bezier(.32,.72,.22,1)";
-    seekTrack.style.transform = "translateY(-38px)";
-    seekTimer = setTimeout(() => {
-      if (!seeking) return;
-      seekIndex = (seekIndex + 1 + Math.floor(Math.random() * 3)) % seekEntries.length;
-      range.textContent = ranges[Math.floor(Math.random() * ranges.length)];
-      seekTrack.style.transition = "none";
-      seekTrack.style.transform = "translateY(0)";
-      populateSeek(seekIndex);
-      requestAnimationFrame(() => {
-        seekTimer = setTimeout(cycleSeek, 18 + Math.floor(Math.random() * 42));
-      });
-    }, 92);
+  function resetResults() {
+    selectedWord = null;
+    clearRelated();
+    results.replaceChildren();
+    count.textContent = "";
+    searchDescription.hidden = true;
+    detail.hidden = true;
+    emptyDetail.hidden = false;
+    setHeadword();
   }
 
-  function beginSeek(queryText) {
-    seeking = true;
-    clearTimeout(seekTimer);
-    seekWindow.hidden = false;
-    seekWindow.classList.remove("is-resolved");
-    range.textContent = "가 — 갈";
-    seekIndex = Math.floor(Math.random() * seekEntries.length);
-    seekTrack.style.transition = "none";
-    seekTrack.style.transform = "translateY(0)";
-    populateSeek(seekIndex, queryText);
+  field.addEventListener("input", () => {
+    resetResults();
+    searchLine.textContent = "";
+  });
 
-    if (reducedMotion) {
-      state.textContent = "사전에서 찾는 중…";
-      return;
-    }
+  field.addEventListener("keydown", event => {
+    if (event.defaultPrevented || event.key !== "Enter" || event.shiftKey ||
+        event.altKey || event.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    if (!event.repeat) form.requestSubmit();
+  });
 
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      seekTrack.style.transition = "transform 140ms cubic-bezier(.16,.8,.28,1)";
-      seekTrack.style.transform = "translateY(-38px)";
-      seekTimer = setTimeout(() => {
-        seekTrack.style.transition = "none";
-        seekTrack.style.transform = "translateY(0)";
-        populateSeek(seekIndex + 1);
-        cycleSeek();
-      }, 140);
-    }));
+  const hitFacts = detail.querySelector(".d2-hit-facts");
+  const ranking = detail.querySelector(".d2-ranking");
+  const rankingFacts = detail.querySelector(".d2-ranking-facts");
+
+  function renderFacts(list, facts) {
+    list.replaceChildren(...facts
+      .filter(([, value]) => value != null && value !== "")
+      .flatMap(([label, value]) => [element("dt", "", label), element("dd", "", value)]));
   }
 
-  function settleSeek(item) {
-    seeking = false;
-    clearTimeout(seekTimer);
-    range.textContent = item.word ? item.word.slice(0, 1) + " — " + item.word.slice(-1) : "가 — 갈";
-    seekTrack.style.transition = "none";
-    seekTrack.style.transform = "translateY(0)";
+  function renderRanking(item) {
+    renderFacts(hitFacts, [
+      ["결과 순위", item.rank ? item.rank + "위" : null],
+      ["검색 점수", Number.isFinite(item.score) ? item.score.toFixed(5) : null],
+      ["품사", item.partOfSpeech],
+      ["어종", item.wordType],
+    ]);
+    ranking.hidden = !item.ranking;
+    const source = key => {
+      const match = item.ranking?.[key];
+      return match ? `${match.rank}위 · 기여 ${match.contribution.toFixed(5)}` : "후보 범위 밖";
+    };
+    renderFacts(rankingFacts, [
+      ["어휘 · C11", source("native")],
+      ["의미 · BGE-M3", source("dense")],
+      ["뜻풀이 ID", item.senseId],
+    ]);
+  }
 
-    const first = seekEntries[(seekIndex + seekEntries.length - 1) % seekEntries.length];
-    const last = seekEntries[(seekIndex + 1) % seekEntries.length];
-    seekTrack.replaceChildren(
-      seekLine(first[0], first[1]),
-      seekLine(item.word, item.definition || "뜻풀이를 불러왔습니다.", " is-current"),
-      seekLine(last[0], last[1]),
-      seekLine(seekEntries[(seekIndex + 2) % seekEntries.length][0], seekEntries[(seekIndex + 2) % seekEntries.length][1])
-    );
-    seekWindow.classList.add("is-resolved");
+  let detailMotion;
+
+  function revealDetail() {
+    if (reducedMotion) return;
+    detailMotion?.cancel();
+    detailMotion = detail.animate([
+      { opacity: 0, transform: "translateY(13px)" },
+      { opacity: 1, transform: "translateY(0)" },
+    ], { duration: 320, easing: "cubic-bezier(.2,.75,.25,1)" });
   }
 
   function selectResult(li, item) {
-    for (const row of results.children) row.classList.toggle("is-selected", row === li);
-    settleSeek(item);
+    for (const row of results.children) {
+      const selected = row === li;
+      row.classList.toggle("is-selected", selected);
+      row.querySelector("button").setAttribute("aria-pressed", String(selected));
+    }
+    selectedWord = item.word;
+    clearRelated();
+    setHeadword(item.displayWord || item.word, item.partOfSpeech);
+    detailWord.textContent = item.displayWord || item.word;
+    detailType.textContent = item.partOfSpeech ? formatPos(item.partOfSpeech) : "";
+    renderRanking(item);
+    detailDefinition.textContent = item.displayDefinition ?? item.definition ?? "";
+    emptyDetail.hidden = true;
+    detail.hidden = false;
+    revealDetail();
   }
 
   function renderResults(items) {
     results.replaceChildren();
-    const shown = items.slice(0, 5);
-    count.textContent = String(shown.length).padStart(2, "0");
+    const shown = items;
+    count.textContent = shown.length ? shown.length + "개" : "";
 
     for (const [index, item] of shown.entries()) {
       const li = element("li", "d2-result");
-      li.style.setProperty("--d2-delay", (index * 70) + "ms");
-      const number = element("span", "d2-result-rank", rank(index));
+      li.style.setProperty("--d2-delay", (index * 24) + "ms");
       const hit = element("button", "d2-result-hit");
       hit.type = "button";
-      const word = element("span", "d2-result-word", item.word);
-      const definition = element("span", "d2-result-definition", item.definition || "");
-      const metric = element("span", "d2-result-score",
-        Number.isFinite(item.score) ? "검색 점수 " + score(item.score) : "");
-      hit.append(word, definition, metric);
-      li.append(number, hit);
+      const word = element("strong", "d2-result-word", item.displayWord || item.word);
+      hit.setAttribute("aria-pressed", "false");
+      const entry = element("span", "d2-result-entry");
+      entry.append(word);
+      if (item.partOfSpeech) entry.append(element("span", "d2-result-type", " " + formatPos(item.partOfSpeech)));
+      const definition = item.displayDefinition ?? item.definition;
+      if (definition) entry.append(" " + definition);
+      const stat = element("span", "d2-result-stat", Number.isFinite(item.score) ? item.score.toFixed(4) : "");
+      stat.title = "검색 점수";
+      hit.append(element("span", "d2-result-order", rank(index)), entry, stat);
+      li.append(hit);
       hit.addEventListener("click", () => selectResult(li, item));
       results.append(li);
     }
@@ -543,55 +817,77 @@ function initD2Prototype() {
     requestAnimationFrame(() => {
       for (const li of results.children) li.classList.add("is-visible");
       if (results.firstElementChild && shown[0]) {
-        results.firstElementChild.classList.add("is-selected");
+        selectResult(results.firstElementChild, shown[0]);
       }
     });
     return shown;
   }
 
+  function openWorkspace() {
+    if (!layout.classList.contains("is-landing")) return;
+    const start = form.getBoundingClientRect();
+    layout.classList.remove("is-landing");
+    syncServices();
+    if (reducedMotion) return;
+    const end = form.getBoundingClientRect();
+    form.animate([
+      { transform: `translate(${start.left - end.left}px, ${start.top - end.top}px)`,
+        width: `${start.width}px` },
+      { transform: "translate(0, 0)", width: `${end.width}px` },
+    ], { duration: 440, easing: "cubic-bezier(.2,.75,.25,1)" });
+    layout.classList.add("is-opening");
+    layout.addEventListener("animationend", event => {
+      if (event.animationName === "d2-workspace-reveal") layout.classList.remove("is-opening");
+    }, { once: true });
+  }
+
   form.addEventListener("submit", async event => {
     event.preventDefault();
     const text = field.value.trim();
+    const intent = searchByDescription ? "description" : "auto";
+    searchByDescription = false;
     if (!text || button.disabled) return;
 
+    openWorkspace();
     button.disabled = true;
     field.readOnly = true;
-    button.textContent = "찾는 중 ···";
-    state.textContent = "사전 안을 훑는 중";
-    results.classList.add("is-searching");
-    beginSeek(text);
+    resetResults();
+    searchLine.textContent = "찾는 중";
+    layout.classList.add("is-seeking");
+    let seekTimer;
+    let seekMotion;
+    if (!reducedMotion) {
+      let index = 0;
+      const advance = () => {
+        setHeadword(previewWords[index]);
+        index = (index + 1) % previewWords.length;
+        seekMotion?.cancel();
+        seekMotion = queryWord.animate([
+          { opacity: 0, transform: "translateY(8px)", filter: "blur(2px)" },
+          { opacity: 1, transform: "translateY(0)", filter: "blur(0)" },
+          { opacity: .55, transform: "translateY(-3px)", offset: 1 },
+        ], { duration: 110, easing: "ease-out" });
+      };
+      advance();
+      seekTimer = setInterval(advance, 115);
+    }
 
     try {
-      const [response] = await Promise.all([
-        request("search", { text }),
-        wait(reducedMotion ? 0 : 900),
-      ]);
+      const response = await request("search", { text, intent, displayMetadata: true });
+      setHeadword();
       const shown = renderResults(response.results ?? []);
-      results.classList.remove("is-searching");
-
-      if (shown.length) {
-        settleSeek(shown[0]);
-        button.textContent = "찾았습니다";
-        state.textContent = "Enter ↵";
-        setTimeout(() => {
-          if (!button.disabled) button.textContent = "찾기 ↗";
-        }, 650);
-      } else {
-        seeking = false;
-        clearTimeout(seekTimer);
-        seekWindow.hidden = true;
-        count.textContent = "00";
-        button.textContent = "결과 없음";
-        state.textContent = "다른 설명을 입력해 보세요";
-      }
+      const wordSearch = response.intent === "word";
+      searchDescription.hidden = !wordSearch;
+      searchLine.textContent = wordSearch
+        ? (shown.length ? "비슷한 말" : "비슷한 말을 찾지 못했습니다.")
+        : (shown.length ? "가까운 표제어" : "검색 결과 없음");
     } catch (error) {
-      seeking = false;
-      clearTimeout(seekTimer);
-      seekWindow.hidden = true;
-      results.classList.remove("is-searching");
-      button.textContent = "다시 찾기 ↗";
-      state.textContent = errorDetail(error);
+      setHeadword();
+      searchLine.textContent = errorDetail(error);
     } finally {
+      clearInterval(seekTimer);
+      seekMotion?.cancel();
+      layout.classList.remove("is-seeking");
       button.disabled = false;
       field.readOnly = false;
     }

@@ -396,7 +396,9 @@ static int native_similar_selected(MalmoiNative *m, const char *word,
   size_t slot, i, j, n = 0;
   float *best = NULL;
   double *scratch = NULL, *bm_forward = NULL, *bm_reverse = NULL;
-  Hit *hits = NULL;
+  Hit small_hits[16];
+  Hit *hits = small_hits;
+  Hit *all_hits = NULL;
   int rc, nonzero = 0;
   if (!count)
     return MALMOI_ARGUMENT;
@@ -495,19 +497,37 @@ static int native_similar_selected(MalmoiNative *m, const char *word,
     m->similar_cache[slot].valid = 1;
   }
   best = m->similar_cache[slot].scores;
-  hits = malloc(m->word_count * sizeof(*hits));
-  if (!hits) {
-    rc = MALMOI_MEMORY;
-    goto end;
-  }
-  for (i = 0; i < m->word_count; i++)
-    if (i != source && m->words[i].has_vector && m->word_meaning[i]) {
-      hits[n].row = (uint32_t)i;
-      hits[n++].score = best[i];
+  if (k > sizeof(small_hits) / sizeof(*small_hits)) {
+    all_hits = malloc(m->word_count * sizeof(*all_hits));
+    if (!all_hits) {
+      rc = MALMOI_MEMORY;
+      goto end;
     }
-  qsort(hits, n, sizeof(*hits), word_hit_order);
-  if (n > k)
-    n = k;
+    hits = all_hits;
+  }
+  for (i = 0; i < m->word_count; i++) {
+    Hit hit = {(uint32_t)i, best[i]};
+    size_t pos;
+    if (i == source || !m->words[i].has_vector || !m->word_meaning[i])
+      continue;
+    if (all_hits) {
+      hits[n++] = hit;
+      continue;
+    }
+    /* Keep the same score and row ordering as the full sort for small k. */
+    if (n == k && word_hit_order(&hit, &hits[n - 1]) >= 0)
+      continue;
+    if (n < k)
+      n++;
+    for (pos = n - 1; pos > 0 && word_hit_order(&hit, &hits[pos - 1]) < 0; pos--)
+      hits[pos] = hits[pos - 1];
+    hits[pos] = hit;
+  }
+  if (all_hits) {
+    qsort(hits, n, sizeof(*hits), word_hit_order);
+    if (n > k)
+      n = k;
+  }
   for (i = 0; i < n; i++) {
     uint32_t id = hits[i].row;
     out[i].word_id = id;
@@ -521,7 +541,7 @@ end:
   free(scratch);
   free(bm_forward);
   free(bm_reverse);
-  free(hits);
+  free(all_hits);
   pthread_mutex_unlock(&m->lock);
   return rc;
 }

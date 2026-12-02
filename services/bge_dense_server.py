@@ -32,7 +32,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(404, {"error": "not found"})
 
     def do_POST(self):
-        if self.path not in ("/search", "/similarity", "/hints"):
+        if self.path not in ("/search", "/similarity", "/hints", "/hybrid-dense-rows"):
             self.reply(404, {"error": "not found"})
             return
         try:
@@ -76,7 +76,10 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(500, {"error": "similarity failed"})
             return
         try:
-            self.reply(200, self.server.backend.search(query, limit))
+            if self.path == "/hybrid-dense-rows":
+                self.reply(200, self.server.backend.hybrid_dense_rows(query))
+            else:
+                self.reply(200, self.server.backend.search(query, limit))
         except Exception:
             logging.exception("dense search failed")
             self.reply(500, {"error": "search failed"})

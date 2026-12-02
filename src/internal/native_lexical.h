@@ -12,6 +12,7 @@ typedef struct {
     float score;
 } MalmoiNativeHit;
 int malmoi_native_open(MalmoiNative **out, const char *index_dir, const char *model_dir);
+int malmoi_native_rank(MalmoiNative *, const char *, MalmoiNativeHit *, size_t, size_t *, int);
 int malmoi_native_search(MalmoiNative *engine, const char *query, MalmoiNativeHit *out, size_t k, size_t *count);
 size_t malmoi_native_word_count(const MalmoiNative *engine);
 int malmoi_native_word_at(const MalmoiNative *engine,size_t index,MalmoiWord *out);
